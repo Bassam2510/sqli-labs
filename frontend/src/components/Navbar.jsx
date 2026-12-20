@@ -5,12 +5,12 @@ import { useTheme } from '../context/ThemeContext'
 
 export default function Navbar({ onOpenSchema }) {
   const { theme, toggleTheme } = useTheme()
-const [dbStatus, setDbStatus] = useState({
-  online: false,
-  version: null,
-  totalRecords: null,
-  tableCount: null,
-})
+  const [dbStatus, setDbStatus] = useState({
+    online: false,
+    version: null,
+    totalRecords: null,
+    tableCount: null,
+  })
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   useEffect(() => {
@@ -23,12 +23,27 @@ const [dbStatus, setDbStatus] = useState({
     try {
       const data = await fetchHealth()
       if (data && data.status === 'ok' && data.database === 'connected') {
-        setDbStatus({ online: true, version: data.database_version })
+        setDbStatus({
+          online: true,
+          version: data.database_version,
+          totalRecords: data.total_records,
+          tableCount: data.table_count,
+        })
       } else {
-        setDbStatus({ online: false, version: null })
+        setDbStatus({
+          online: false,
+          version: null,
+          totalRecords: null,
+          tableCount: null,
+        })
       }
     } catch {
-      setDbStatus({ online: false, version: null })
+      setDbStatus({
+        online: false,
+        version: null,
+        totalRecords: null,
+        tableCount: null,
+      })
     }
   }
 
@@ -91,11 +106,17 @@ const [dbStatus, setDbStatus] = useState({
           {/* Database Health Pill */}
           <div
             className={`health-pill ${dbStatus.online ? 'health-online' : 'health-offline'}`}
-            title={dbStatus.online ? `Database Connected: ${dbStatus.version || 'MySQL'}` : 'Database Disconnected'}
+            title={
+              dbStatus.online
+                ? `Database Connected: ${dbStatus.version || 'MySQL'} • ${dbStatus.tableCount || 0} tables • ${Number(dbStatus.totalRecords || 0).toLocaleString()} records`
+                : 'Database Disconnected'
+            }
           >
             <span className="health-dot"></span>
             <span className="health-label">
-              {dbStatus.online ? 'DB Connected' : 'DB Offline'}
+              {dbStatus.online
+                ? `DB Connected • ${Number(dbStatus.totalRecords || 0).toLocaleString()} rows`
+                : 'DB Offline'}
             </span>
           </div>
 
