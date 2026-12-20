@@ -33,7 +33,6 @@ export default function SchemaModal({ isOpen, onClose }) {
     }
   }
 
-
   if (!isOpen) return null
 
   return (
@@ -48,7 +47,11 @@ export default function SchemaModal({ isOpen, onClose }) {
             </svg>
             <div>
               <h3>Sakila Database Explorer</h3>
-              <p className="modal-subtitle">{schemaData ? `${schemaData.reduce((total, table) => total + Number(table.row_count || 0), 0).toLocaleString()} records across ${schemaData.length} base tables` : 'Inspect official Sakila table structures and live row counts'}</p>
+              <p className="modal-subtitle">
+                {schemaData
+                  ? `${schemaData.reduce((total, table) => total + Number(table.row_count || 0), 0).toLocaleString()} records across ${schemaData.length} base tables`
+                  : 'Inspect official Sakila table structures and live row counts'}
+              </p>
             </div>
           </div>
           <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close modal">
@@ -68,7 +71,8 @@ export default function SchemaModal({ isOpen, onClose }) {
           {!loading && schemaData && (
             <div className="tables-grid">
               {schemaData.map((table) => {
-                const isTargetTable = ['film', 'customer', 'rental', 'payment'].includes(table.name)
+                // Tables directly queried by the active SQLi challenges
+                const isTargetTable = ['film', 'customer'].includes(table.name)
                 return (
                   <div
                     key={table.name}
