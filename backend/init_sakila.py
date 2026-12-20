@@ -21,6 +21,7 @@ DB_USER = os.getenv("DB_USER", "root")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "sqlilabs_root_pw")
 DB_NAME = os.getenv("DB_NAME", "sakila")
 EXTRA_TRANSACTIONS = int(os.getenv("SAKILA_EXTRA_TRANSACTIONS", "8000"))
+FUTURE_START = datetime(2030, 1, 1, 0, 0, 0)
 
 
 def wait_for_database():
@@ -78,6 +79,7 @@ def load_official_sakila(connection):
                 content = archive.read(filename).decode("utf-8-sig")
                 for statement in mysql_statements(content):
                     cursor.execute(statement)
+            connection.commit()
         finally:
             cursor.close()
 
@@ -90,25 +92,26 @@ def expand_sakila_activity(connection):
                            ORDER BY i.inventory_id""")
         inventory_rates = {row[0]: float(row[1]) for row in cursor.fetchall()}
         inventory_ids = list(inventory_rates)
+
         cursor.execute("SELECT customer_id FROM customer ORDER BY customer_id")
         customer_ids = [row[0] for row in cursor.fetchall()]
+
         cursor.execute("SELECT staff_id FROM staff ORDER BY staff_id")
         staff_ids = [row[0] for row in cursor.fetchall()]
 
         if not inventory_ids or not customer_ids or not staff_ids:
             raise RuntimeError("Sakila base records are missing; cannot expand rental activity.")
 
-        cursor.execute("SELECT COUNT(*) FROM rental WHERE rental_date >= '2006-03-01 00:00:00'")
+        cursor.execute("SELECT COUNT(*) FROM rental WHERE rental_date >= %s", (FUTURE_START,))
         already_added = cursor.fetchone()[0]
         if already_added >= EXTRA_TRANSACTIONS:
-            print(f"Sakila already has {already_added} generated rentals; skipping expansion.", flush=True)
+            print(f"Sakila already has {already_added} generated future rentals; skipping expansion.", flush=True)
             return
 
         count = EXTRA_TRANSACTIONS - already_added
         rng = random.Random(20261220)
-        start = datetime(2006, 3, 1, 0, 0, 0) + timedelta(minutes=5 * already_added)
+        start = FUTURE_START + timedelta(minutes=5 * already_added)
         rental_rows = []
-        payment_rows = []
 
         for index in range(count):
             rental_date = start + timedelta(minutes=5 * index)
@@ -119,33 +122,44 @@ def expand_sakila_activity(connection):
             rental_rows.append((rental_date, inventory_id, customer_id, return_date, staff_id, rental_date))
 
         cursor.executemany(
-            """INSERT INTO rental
+            """INSERT IGNORE INTO rental
                (rental_date, inventory_id, customer_id, return_date, staff_id, last_update)
                VALUES (%s, %s, %s, %s, %s, %s)""",
             rental_rows,
         )
+        connection.commit()
+        print(f"Processed {len(rental_rows)} Sakila rentals (duplicates ignored).", flush=True)
 
-        # Map each newly-created rental to its customer and staff for valid payments.
+        # Find any future rentals that do not yet have a payment row
         cursor.execute(
-            """SELECT rental_id, customer_id, staff_id, rental_date, inventory_id
-               FROM rental WHERE rental_date >= %s ORDER BY rental_date""",
-            (start,),
+            """SELECT r.rental_id, r.customer_id, r.staff_id, r.rental_date, r.inventory_id
+               FROM rental r
+               WHERE r.rental_date >= %s
+                 AND NOT EXISTS (SELECT 1 FROM payment p WHERE p.rental_id = r.rental_id)
+               ORDER BY r.rental_date""",
+            (FUTURE_START,),
         )
         new_rentals = cursor.fetchall()
+        payment_rows = []
+
         for rental_id, customer_id, staff_id, rental_date, inventory_id in new_rentals:
             late_fee = rng.choice((0.00, 0.00, 0.50, 1.00, 2.00, 3.00))
             amount = round(inventory_rates[inventory_id] + late_fee, 2)
             payment_date = rental_date + timedelta(days=1)
             payment_rows.append((customer_id, staff_id, rental_id, amount, payment_date, payment_date))
 
-        cursor.executemany(
-            """INSERT INTO payment
-               (customer_id, staff_id, rental_id, amount, payment_date, last_update)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
-            payment_rows,
-        )
-        connection.commit()
-        print(f"Added {len(rental_rows)} Sakila rentals and {len(payment_rows)} related payments.", flush=True)
+        if payment_rows:
+            cursor.executemany(
+                """INSERT IGNORE INTO payment
+                   (customer_id, staff_id, rental_id, amount, payment_date, last_update)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                payment_rows,
+            )
+            connection.commit()
+            print(f"Added {len(payment_rows)} related Sakila payments.", flush=True)
+        else:
+            print("All generated future rentals already have payments.", flush=True)
+
     except Exception:
         connection.rollback()
         raise
@@ -186,13 +200,15 @@ def main():
     try:
         cursor = connection.cursor()
         cursor.execute("SHOW TABLES")
-        has_sakila = cursor.fetchone() is not None
+        tables = cursor.fetchall()
+        has_sakila = len(tables) > 0
         cursor.close()
+
         if not has_sakila:
             load_official_sakila(connection)
-            connection.commit()
         else:
             print("Sakila tables already exist; keeping the existing database.", flush=True)
+
         expand_sakila_activity(connection)
         report_total_rows(connection)
     finally:
