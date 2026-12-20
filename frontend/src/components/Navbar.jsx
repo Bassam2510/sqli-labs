@@ -5,7 +5,12 @@ import { useTheme } from '../context/ThemeContext'
 
 export default function Navbar({ onOpenSchema }) {
   const { theme, toggleTheme } = useTheme()
-  const [dbStatus, setDbStatus] = useState({ online: false, version: null })
+const [dbStatus, setDbStatus] = useState({
+  online: false,
+  version: null,
+  totalRecords: null,
+  tableCount: null,
+})
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   useEffect(() => {
