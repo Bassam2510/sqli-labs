@@ -12,7 +12,7 @@ from challenges.blind_time import bp as blind_time_bp
 
 def create_app():
     app = Flask(__name__)
-    CORS(app)  # dev-friendly; tighten origins for real deployment
+    CORS(app)
 
     app.register_blueprint(error_based_bp)
     app.register_blueprint(union_based_bp)
@@ -40,7 +40,7 @@ def create_app():
             "status": "ok",
             "database": db_status,
             "database_version": db_version,
-            "database_name": os.getenv("DB_NAME", "sqlilabs"),
+            "database_name": os.getenv("DB_NAME", "sakila"),
         })
 
     @app.route("/api/challenges")
@@ -51,10 +51,10 @@ def create_app():
                 "title": "In-Band Error-Based",
                 "category": "In-Band / Reflection",
                 "difficulty": "Intermediate",
-                "parameter": "numeric (ID)",
-                "target": "products.id",
+                "parameter": "numeric (film_id)",
+                "target": "film.film_id",
                 "path": "/error-based",
-                "description": "Product lookup by ID directly interpolates into SQL; raw database error messages are reflected back to the client.",
+                "description": "Film lookup by ID directly interpolates into SQL; raw database error messages are reflected back to the client.",
                 "concepts": ["Type Mismatch", "XPath Injection (EXTRACTVALUE / UPDATEXML)", "Schema Enumeration", "Error Reflection"],
             },
             {
@@ -62,10 +62,10 @@ def create_app():
                 "title": "UNION-Based",
                 "category": "In-Band / Result Set Extension",
                 "difficulty": "Easy to Medium",
-                "parameter": "string (LIKE '%search%')",
-                "target": "products.name",
+                "parameter": "string (title LIKE '%search%')",
+                "target": "film.title",
                 "path": "/union-based",
-                "description": "Product search vulnerable to UNION SELECT queries; combine results with hidden tables like admin_secrets.",
+                "description": "Film search vulnerable to UNION SELECT queries; combine results with hidden tables like admin_secrets.",
                 "concepts": ["Column Count Detection", "Data Type Compatibility", "information_schema Enumeration", "CTF Flag Exfiltration"],
             },
             {
@@ -104,7 +104,7 @@ def create_app():
                 FROM information_schema.columns
                 WHERE table_schema = %s
                 ORDER BY table_name, ordinal_position
-            """, (os.getenv("DB_NAME", "sqlilabs"),))
+            """, (os.getenv("DB_NAME", "sakila"),))
             columns = cursor.fetchall()
 
             tables = {}
@@ -142,8 +142,10 @@ def create_app():
     @app.route("/api/reset-db", methods=["POST"])
     def reset_database():
         """
-        Resets the database tables and seeds to clean initial state.
+        Resets the lab tables and seeds to clean initial state.
         Uses the admin DB connection (sqlilabs_admin), not the read-only app user.
+        Note: only drops/recreates the lab tables (users, products, admin_secrets)
+        -- it does not touch the Sakila sample tables.
         """
         try:
             conn = get_admin_conn()
