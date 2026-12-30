@@ -2,32 +2,41 @@ import React, { useState } from 'react'
 
 /**
  * Enhanced ResultsTable with row counting, search filter,
- * and automatic highlighting of extracted Sakila customer email records.
+ * automatic detection/highlighting of exfiltrated CTF flags and secrets,
+ * and a truncation banner when the server capped the result set at MAX_ROWS.
  */
-export default function ResultsTable({ columns, rows, title = "Query Result Set" }) {
+export default function ResultsTable({
+  columns,
+  rows,
+  title = "Query Result Set",
+  totalRows = null,
+  truncated = false,
+}) {
   const [filterText, setFilterText] = useState('')
 
   if (!columns || columns.length === 0) return null
 
-  // Check if a cell contains customer email values returned through UNION
   function isSensitiveCell(cell) {
     if (!cell) return false
     const str = String(cell)
     return (
-      str.includes('@sakilacustomer.org')
+      str.includes('FLAG{') ||
+      str.includes('sk_demo_') ||
+      str.includes('Rotate demo') ||
+      str.includes('admin_secrets')
     )
   }
 
-  // Check if an entire row contains extracted customer rows
   function isSensitiveRow(row) {
     return row.some(cell => isSensitiveCell(cell))
   }
 
-  // Filter rows if user types into filter box
   const filteredRows = (rows || []).filter(row => {
     if (!filterText) return true
     return row.some(cell => String(cell).toLowerCase().includes(filterText.toLowerCase()))
   })
+
+  const shownCount = rows ? rows.length : 0
 
   return (
     <div className="results-table-card">
@@ -41,7 +50,10 @@ export default function ResultsTable({ columns, rows, title = "Query Result Set"
           </svg>
           <strong>{title}</strong>
           <span className="row-counter-badge">
-            {rows ? rows.length : 0} {rows && rows.length === 1 ? 'record' : 'records'}
+            {shownCount} {shownCount === 1 ? 'record' : 'records'}
+            {truncated && totalRows != null && (
+              <> {' '}(of {totalRows} total)</>
+            )}
           </span>
         </div>
 
@@ -66,6 +78,15 @@ export default function ResultsTable({ columns, rows, title = "Query Result Set"
           </div>
         )}
       </div>
+
+      {truncated && (
+        <div className="hits-footer-note" style={{ borderRadius: 0, borderLeft: 0, borderRight: 0, borderTop: 0, borderBottom: '1px solid var(--amber-border)', background: 'var(--amber-bg)', color: 'var(--amber-text)' }}>
+          <span className="note-title">Truncated result set:</span>{' '}
+          {totalRows != null
+            ? `Showing first ${shownCount} of ${totalRows} rows. Server capped at MAX_ROWS to prevent browser freeze.`
+            : `Showing first ${shownCount} rows. More rows were returned by the database but not fetched.`}
+        </div>
+      )}
 
       <div className="table-wrap">
         <table className="results-table">
@@ -100,7 +121,7 @@ export default function ResultsTable({ columns, rows, title = "Query Result Set"
                     })}
                     <td className="td-status">
                       {sensitive ? (
-                        <span className="tag-secret-asset">Extracted Sakila Data</span>
+                        <span className="tag-secret-asset">Exfiltrated Secret</span>
                       ) : (
                         <span className="tag-standard">Standard Row</span>
                       )}
