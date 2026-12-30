@@ -1,15 +1,8 @@
 """
 Challenge 4: Blind Time-Based SQL Injection.
 
-Scenario: a "check username availability" lookup. The response body is
-identical no matter what (no boolean leak, no error leak) -- the only signal
-an attacker (or student) has is response latency, e.g. via SLEEP()-style
-payloads. We return elapsed_ms so the Live Query Visualizer can plot it,
-which is a platform teaching feature, not something a real attacker would
-have.
-
-NOTE: With QUERY_TIMEOUT_MS=5000, SLEEP(6)+ payloads now abort at 5s and
-return timed_out=True instead of hanging. That is intentional (DoS prevention).
+Scenario: a "check username availability" lookup against `users`. The response
+body is identical regardless of input; the only signal is response latency.
 """
 from flask import Blueprint, request
 import mysql.connector
