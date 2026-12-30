@@ -10,10 +10,10 @@ import { CHALLENGE_DETAILS } from '../data/challengeData'
 
 export default function UnionBased({ mode, setMode }) {
   const challenge = CHALLENGE_DETAILS['union-based']
-  const [search, setSearch] = useState('ACADEMY')
+  const [search, setSearch] = useState('bottle')
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [lastSubmittedPayload, setLastSubmittedPayload] = useState('ACADEMY')
+  const [lastSubmittedPayload, setLastSubmittedPayload] = useState('bottle')
 
   async function handleSubmit(e, overrideSearch) {
     if (e) e.preventDefault()
@@ -26,7 +26,7 @@ export default function UnionBased({ mode, setMode }) {
     } catch (err) {
       setResult({
         mode,
-        query: `SELECT film_id, title, rental_rate FROM film WHERE title LIKE '%${queryToRun}%'`,
+        query: `SELECT id, name, price FROM products WHERE name LIKE '%${queryToRun}%'`,
         error: err.message,
         success: false
       })
@@ -44,14 +44,12 @@ export default function UnionBased({ mode, setMode }) {
 
   return (
     <div className="challenge-container">
-      {/* Breadcrumb Navigation */}
       <nav className="breadcrumb-nav">
         <Link to="/" className="breadcrumb-link">Overview</Link>
         <span className="breadcrumb-separator">/</span>
         <span className="breadcrumb-current">Challenge {challenge.number}: {challenge.title}</span>
       </nav>
 
-      {/* Hero Header */}
       <div className="challenge-hero">
         <div className="hero-top-row">
           <span className="challenge-id-badge">LAB {challenge.number}</span>
@@ -62,9 +60,7 @@ export default function UnionBased({ mode, setMode }) {
         <p className="challenge-lead-desc">{challenge.scenarioDescription}</p>
       </div>
 
-      {/* Two-Column Grid */}
       <div className="challenge-grid-layout">
-        {/* Left Column */}
         <div className="challenge-controls-col">
           <ModeToggle
             mode={mode}
@@ -72,19 +68,18 @@ export default function UnionBased({ mode, setMode }) {
             onModeChange={() => setResult(null)}
           />
 
-          {/* Search App Interface */}
           <div className="simulated-app-card">
             <div className="app-card-header">
               <span className="terminal-dot red"></span>
               <span className="terminal-dot yellow"></span>
               <span className="terminal-dot green"></span>
-              <span className="app-card-title">Sakila Catalogue &bull; Film Search</span>
+              <span className="app-card-title">Storefront Search &bull; Product Catalog</span>
             </div>
 
             <form onSubmit={(e) => handleSubmit(e)} className="target-form">
               <div className="form-group">
                 <label htmlFor="searchInput" className="form-label">
-                  Film Title Search (<code>title LIKE '%...%'</code>)
+                  Product Name Search (<code>name LIKE '%...%'</code>)
                 </label>
                 <div className="input-with-actions">
                   <input
@@ -92,7 +87,7 @@ export default function UnionBased({ mode, setMode }) {
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Film title or UNION payload..."
+                    placeholder="Search term or UNION injection..."
                     className="form-input code-font"
                   />
                   {search && (
@@ -125,7 +120,7 @@ export default function UnionBased({ mode, setMode }) {
                     </>
                   ) : (
                     <>
-                      <span>Search Films</span>
+                      <span>Search Catalog</span>
                       <span className="btn-arrow">→</span>
                     </>
                   )}
@@ -133,15 +128,15 @@ export default function UnionBased({ mode, setMode }) {
 
                 <div className="quick-fill-chips">
                   <span className="quick-fill-label">Quick test:</span>
-                  <button type="button" onClick={() => { setSearch('ACADEMY'); handleSubmit(null, 'ACADEMY'); }}>
-                    ACADEMY
+                  <button type="button" onClick={() => { setSearch('bottle'); handleSubmit(null, 'bottle'); }}>
+                    'bottle'
                   </button>
                   <button type="button" onClick={() => {
-                    const pl = "' UNION SELECT customer_id, CONCAT(first_name, ' ', last_name), email FROM customer-- -"
+                    const pl = "' UNION SELECT id, secret_name, secret_value FROM admin_secrets-- -"
                     setSearch(pl)
                     handleSubmit(null, pl)
                   }}>
-                    Extract Customers
+                    Dump Secrets
                   </button>
                 </div>
               </div>
@@ -157,7 +152,6 @@ export default function UnionBased({ mode, setMode }) {
           />
         </div>
 
-        {/* Right Column: Hits & Results */}
         <div className="challenge-results-col">
           {result ? (
             <div className="results-wrapper">
@@ -172,7 +166,9 @@ export default function UnionBased({ mode, setMode }) {
               <ResultsTable
                 columns={result.columns}
                 rows={result.rows}
-                title="Sakila Query Results"
+                totalRows={result.total_rows}
+                truncated={result.truncated}
+                title="Search Query Results"
               />
             </div>
           ) : (
@@ -180,14 +176,14 @@ export default function UnionBased({ mode, setMode }) {
               <div className="empty-state-icon">🔍</div>
               <h3>Search Awaiting Execution</h3>
               <p>
-                Search Sakila films or select an attack scenario from the
+                Search for products or select an attack scenario from the
                 <strong> Interactive Injection Playbook</strong> to test column counting,
-                schema extraction, and customer-record extraction from Sakila tables.
+                schema extraction, and confidential CTF flag retrieval.
               </p>
               <div className="empty-state-suggestions">
-                <span className="suggestion-pill">1. Search standard "ACADEMY"</span>
+                <span className="suggestion-pill">1. Search standard "bottle"</span>
                 <span className="suggestion-pill">2. Determine columns with "ORDER BY 3-- -"</span>
-                <span className="suggestion-pill">3. Extract customer records with UNION</span>
+                <span className="suggestion-pill">3. Exfiltrate admin_secrets table</span>
               </div>
             </div>
           )}
