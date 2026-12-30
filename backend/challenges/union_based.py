@@ -1,10 +1,10 @@
 """
-Challenge 2: UNION-Based SQL Injection.
+Challenge 2: UNION-Based SQL Injection (Sakila `film` table).
 
-Scenario: a product search box. The vulnerable version concatenates the
-search term into a LIKE clause. Because `products` and `admin_secrets` both
-have 3 selected columns of compatible types, a UNION SELECT payload against
-admin_secrets returns in-band.
+Scenario: a film search box. The vulnerable version concatenates the
+search term into a LIKE clause. `film` and `admin_secrets` both support a
+3-column projection (int, varchar, varchar/decimal), so a UNION SELECT
+payload against `admin_secrets` returns in-band.
 """
 from flask import Blueprint, request
 import mysql.connector
@@ -27,7 +27,7 @@ def union_based():
     cursor = conn.cursor()
     try:
         if mode == "vulnerable":
-            query = f"SELECT id, name, price FROM products WHERE name LIKE '%{search}%'"
+            query = f"SELECT film_id, title, rental_rate FROM film WHERE title LIKE '%{search}%'"
             query_shown = query
             try:
                 rows, columns, elapsed, truncated = timed_execute(cursor, query)
@@ -42,7 +42,7 @@ def union_based():
                 return challenge_response(query_shown, mode, success=False,
                                            error=str(db_err.msg))
         else:
-            query = "SELECT id, name, price FROM products WHERE name LIKE %s"
+            query = "SELECT film_id, title, rental_rate FROM film WHERE title LIKE %s"
             param = f"%{search}%"
             query_shown = f"{query}   -- params: ({param!r},)"
             try:
