@@ -10,14 +10,14 @@ import { CHALLENGE_DETAILS } from '../data/challengeData'
 
 export default function ErrorBased({ mode, setMode }) {
   const challenge = CHALLENGE_DETAILS['error-based']
-  const [filmId, setFilmId] = useState('1')
+  const [productId, setProductId] = useState('1')
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [lastSubmittedPayload, setLastSubmittedPayload] = useState('1')
 
   async function handleSubmit(e, overrideId) {
     if (e) e.preventDefault()
-    const idToRun = overrideId !== undefined ? overrideId : filmId
+    const idToRun = overrideId !== undefined ? overrideId : productId
     setLoading(true)
     setLastSubmittedPayload(idToRun)
     try {
@@ -26,7 +26,7 @@ export default function ErrorBased({ mode, setMode }) {
     } catch (err) {
       setResult({
         mode,
-        query: `SELECT film_id, title, rental_rate FROM film WHERE film_id = ${idToRun}`,
+        query: `SELECT id, name, price FROM products WHERE id = ${idToRun}`,
         error: err.message,
         success: false
       })
@@ -36,22 +36,20 @@ export default function ErrorBased({ mode, setMode }) {
   }
 
   function handleSelectExample(payload) {
-    if (payload.filmId !== undefined) {
-      setFilmId(payload.filmId)
-      handleSubmit(null, payload.filmId)
+    if (payload.productId !== undefined) {
+      setProductId(payload.productId)
+      handleSubmit(null, payload.productId)
     }
   }
 
   return (
     <div className="challenge-container">
-      {/* Breadcrumb Navigation */}
       <nav className="breadcrumb-nav">
         <Link to="/" className="breadcrumb-link">Overview</Link>
         <span className="breadcrumb-separator">/</span>
         <span className="breadcrumb-current">Challenge {challenge.number}: {challenge.title}</span>
       </nav>
 
-      {/* Challenge Hero Header */}
       <div className="challenge-hero">
         <div className="hero-top-row">
           <span className="challenge-id-badge">LAB {challenge.number}</span>
@@ -62,45 +60,41 @@ export default function ErrorBased({ mode, setMode }) {
         <p className="challenge-lead-desc">{challenge.scenarioDescription}</p>
       </div>
 
-      {/* Main Two-Column Layout */}
       <div className="challenge-grid-layout">
-        {/* Left Column: Controls, Form & Examples */}
         <div className="challenge-controls-col">
-          {/* Mode Switcher */}
           <ModeToggle
             mode={mode}
             setMode={setMode}
             onModeChange={() => setResult(null)}
           />
 
-          {/* Target Application Interface */}
           <div className="simulated-app-card">
             <div className="app-card-header">
               <span className="terminal-dot red"></span>
               <span className="terminal-dot yellow"></span>
               <span className="terminal-dot green"></span>
-              <span className="app-card-title">Catalog Service &bull; Film Query</span>
+              <span className="app-card-title">Catalog Service &bull; Product Query</span>
             </div>
 
             <form onSubmit={(e) => handleSubmit(e)} className="target-form">
               <div className="form-group">
-                <label htmlFor="filmIdInput" className="form-label">
-                  Film ID Parameter (<code>film_id</code>)
+                <label htmlFor="productIdInput" className="form-label">
+                  Product ID Parameter (<code>id</code>)
                 </label>
                 <div className="input-with-actions">
                   <input
-                    id="filmIdInput"
+                    id="productIdInput"
                     type="text"
-                    value={filmId}
-                    onChange={(e) => setFilmId(e.target.value)}
+                    value={productId}
+                    onChange={(e) => setProductId(e.target.value)}
                     placeholder="Enter numeric ID or SQL payload..."
                     className="form-input code-font"
                   />
-                  {filmId && (
+                  {productId && (
                     <button
                       type="button"
                       className="input-clear-btn"
-                      onClick={() => setFilmId('')}
+                      onClick={() => setProductId('')}
                       title="Clear input"
                     >
                       ✕
@@ -110,7 +104,7 @@ export default function ErrorBased({ mode, setMode }) {
                 <span className="field-hint">
                   {mode === 'vulnerable'
                     ? 'Numeric context: concatenated directly into SQL without quotes.'
-                    : 'Parameterized: bound to %s as an integer parameter.'}
+                    : 'Parameterized: bound to %s as an integer parameter. Secure mode validates strictly numeric input.'}
                 </span>
               </div>
 
@@ -134,10 +128,10 @@ export default function ErrorBased({ mode, setMode }) {
 
                 <div className="quick-fill-chips">
                   <span className="quick-fill-label">Quick test:</span>
-                  <button type="button" onClick={() => { setFilmId('1'); handleSubmit(null, '1'); }}>
+                  <button type="button" onClick={() => { setProductId('1'); handleSubmit(null, '1'); }}>
                     1 (Valid)
                   </button>
-                  <button type="button" onClick={() => { setFilmId('1 OR 1=1'); handleSubmit(null, '1 OR 1=1'); }}>
+                  <button type="button" onClick={() => { setProductId('1 OR 1=1'); handleSubmit(null, '1 OR 1=1'); }}>
                     1 OR 1=1
                   </button>
                 </div>
@@ -145,18 +139,15 @@ export default function ErrorBased({ mode, setMode }) {
             </form>
           </div>
 
-          {/* Progressive Hint Walkthrough */}
           <HintPanel hints={challenge.hints} />
 
-          {/* Injection Playbook / Examples */}
           <ExamplesPanel
             examples={challenge.examples}
             onSelectExample={handleSelectExample}
-            currentPayload={filmId}
+            currentPayload={productId}
           />
         </div>
 
-        {/* Right Column: Hits Display, Live SQL Visualizer & Results */}
         <div className="challenge-results-col">
           {result ? (
             <div className="results-wrapper">
@@ -172,7 +163,9 @@ export default function ErrorBased({ mode, setMode }) {
                 <ResultsTable
                   columns={result.columns}
                   rows={result.rows}
-                  title="Films Table Result Set"
+                  totalRows={result.total_rows}
+                  truncated={result.truncated}
+                  title="Products Table Result Set"
                 />
               )}
             </div>
