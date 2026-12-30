@@ -27,6 +27,7 @@ export default function BlindTime({ mode, setMode }) {
         mode,
         query: `SELECT customer_id FROM customer WHERE email='${eToRun}'`,
         error: err.message,
+        api_error: err.name === 'ApiError',
         success: null,
         message: 'Request processed'
       })

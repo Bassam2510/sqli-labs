@@ -28,6 +28,7 @@ export default function UnionBased({ mode, setMode }) {
         mode,
         query: `SELECT film_id, title, rental_rate FROM film WHERE title LIKE '%${queryToRun}%'`,
         error: err.message,
+        api_error: err.name === 'ApiError',
         success: false
       })
     } finally {

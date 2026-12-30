@@ -68,6 +68,12 @@ export default function HitsDisplay({
         theme: 'exploit',
         description: 'XPath error reflection forced the database to leak confidential data inside the error message.'
       }
+    } else if (error && result.api_error) {
+      hitStatus = {
+        badge: 'API Request Error',
+        theme: 'warning',
+        description: 'The frontend could not obtain a valid JSON response from the API. Check the URL, proxy, backend status, and HTTP response.'
+      }
     } else if (error) {
       hitStatus = {
         badge: 'Database Error Reflected',
@@ -208,7 +214,9 @@ export default function HitsDisplay({
       {/* Reflected Database Error Message */}
       {error && !extractedSecret && (
         <div className="reflected-error-card">
-          <div className="error-title">Database Error Reflected to Client:</div>
+          <div className="error-title">
+            {result.api_error ? 'API Request Error:' : 'Database Error Reflected to Client:'}
+          </div>
           <div className="error-body"><code>{error}</code></div>
         </div>
       )}

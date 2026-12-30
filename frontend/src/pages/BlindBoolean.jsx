@@ -29,6 +29,7 @@ export default function BlindBoolean({ mode, setMode }) {
         mode,
         query: `SELECT customer_id FROM customer WHERE email='${eToRun}' AND last_name='${lToRun}'`,
         error: err.message,
+        api_error: err.name === 'ApiError',
         success: false,
         message: 'No matching customer'
       })

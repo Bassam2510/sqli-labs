@@ -1,18 +1,49 @@
 // In dev with Vite proxy or production with nginx, relative requests '/api' are preferred
-const API_BASE = import.meta.env.VITE_API_URL || ''
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 
-async function postChallenge(path, body) {
+class ApiError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+async function requestJson(url, options) {
+  let res
+  try {
+    res = await fetch(url, options)
+  } catch (err) {
+    throw new ApiError(`Network request failed: ${err.message}`)
+  }
+
+  const text = await res.text()
+  let data
+
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    const contentType = res.headers.get('content-type') || 'unknown content type'
+    const preview = text.trim().slice(0, 100).replace(/\s+/g, ' ')
+    throw new ApiError(
+      `API returned non-JSON response (${res.status} ${res.statusText}, ${contentType}): ${preview || '<empty response>'}`
+    )
+  }
+
+  if (!res.ok) {
+    const message = data?.error || data?.message || `Request failed (${res.status})`
+    throw new ApiError(message)
+  }
+
+  return data
+}
+
+function postChallenge(path, body) {
   const url = `${API_BASE}/api/challenge/${path}`
-  const res = await fetch(url, {
+  return requestJson(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  const data = await res.json()
-  if (!res.ok) {
-    throw new Error(data.error || 'Request failed')
-  }
-  return data
 }
 
 export function runErrorBased(mode, filmId) {
@@ -32,17 +63,14 @@ export function runBlindTime(mode, email) {
 }
 
 export async function fetchChallenges() {
-  const res = await fetch(`${API_BASE}/api/challenges`)
-  return res.json()
+  return requestJson(`${API_BASE}/api/challenges`)
 }
 
 export async function fetchHealth() {
-  const res = await fetch(`${API_BASE}/api/health`)
-  return res.json()
+  return requestJson(`${API_BASE}/api/health`)
 }
 
 export async function fetchSchema() {
-  const res = await fetch(`${API_BASE}/api/schema`)
-  return res.json()
+  return requestJson(`${API_BASE}/api/schema`)
 }
 
