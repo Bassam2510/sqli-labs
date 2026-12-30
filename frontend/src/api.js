@@ -16,7 +16,7 @@ async function postChallenge(path, body) {
 }
 
 export function runErrorBased(mode, filmId) {
-  return postChallenge('error-based', { mode, film_id: filmId })
+  return postChallenge('error-based', { mode, product_id: filmId })
 }
 
 export function runUnionBased(mode, search) {
