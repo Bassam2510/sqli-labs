@@ -1,9 +1,11 @@
 """
-Challenge 3: Blind Boolean-Based SQL Injection.
+Challenge 3: Blind Boolean-Based SQL Injection (Sakila `customer` table).
 
-Scenario: a login check against `users`. The application deliberately reveals
-nothing but a true/false "login succeeded" signal and masks raw DB errors --
-students must infer database contents purely from that boolean.
+Scenario: a customer-record verification endpoint:
+  SELECT customer_id FROM customer WHERE email='<email>' AND last_name='<last_name>'
+The application reveals only a true/false "Customer record found" signal and
+masks raw DB errors and row contents. Students infer database contents purely
+from that boolean signal.
 """
 from flask import Blueprint, request
 import mysql.connector
@@ -16,58 +18,61 @@ bp = Blueprint("blind_boolean", __name__, url_prefix="/api/challenge/blind-boole
 
 
 @bp.route("", methods=["POST"])
-@require_json_fields("mode", "username", "password")
+@require_json_fields("mode", "email", "last_name")
 def blind_boolean():
     data = request.get_json()
     mode = data["mode"]
-    username = str(data["username"])
-    password = str(data["password"])
+    email = str(data["email"])
+    last_name = str(data["last_name"])
 
     conn = get_conn()
     cursor = conn.cursor()
     try:
         if mode == "vulnerable":
-            query = (f"SELECT id FROM users WHERE username='{username}' "
-                      f"AND password='{password}'")
+            query = (
+                f"SELECT customer_id FROM customer WHERE email='{email}' "
+                f"AND last_name='{last_name}'"
+            )
             query_shown = query
             try:
                 rows, _columns, elapsed, _truncated = timed_execute(cursor, query)
-                logged_in = len(rows) > 0
+                found = len(rows) > 0
                 return challenge_response(
-                    query_shown, mode, success=logged_in, elapsed_ms=elapsed,
-                    message="Login successful" if logged_in else "Login failed"
+                    query_shown, mode, success=found, elapsed_ms=elapsed,
+                    message="Customer record found" if found else "No matching customer"
                 )
             except QueryTimeout:
                 return challenge_response(
                     query_shown, mode, success=False, timed_out=True,
-                    message="Login failed"
+                    message="No matching customer"
                 )
             except mysql.connector.Error:
+                # Masked on purpose -- a truly blind challenge doesn't leak DB errors.
                 return challenge_response(
                     query_shown, mode, success=False,
-                    message="Login failed"
+                    message="No matching customer"
                 )
         else:
-            query = "SELECT id FROM users WHERE username=%s AND password=%s"
-            query_shown = f"{query}   -- params: ({username!r}, {password!r})"
+            query = "SELECT customer_id FROM customer WHERE email=%s AND last_name=%s"
+            query_shown = f"{query}   -- params: ({email!r}, {last_name!r})"
             try:
                 rows, _columns, elapsed, _truncated = timed_execute(
-                    cursor, query, (username, password)
+                    cursor, query, (email, last_name)
                 )
-                logged_in = len(rows) > 0
+                found = len(rows) > 0
                 return challenge_response(
-                    query_shown, mode, success=logged_in, elapsed_ms=elapsed,
-                    message="Login successful" if logged_in else "Login failed"
+                    query_shown, mode, success=found, elapsed_ms=elapsed,
+                    message="Customer record found" if found else "No matching customer"
                 )
             except QueryTimeout:
                 return challenge_response(
                     query_shown, mode, success=False, timed_out=True,
-                    message="Login failed"
+                    message="No matching customer"
                 )
             except mysql.connector.Error:
                 return challenge_response(
                     query_shown, mode, success=False,
-                    message="Login failed"
+                    message="No matching customer"
                 )
     finally:
         cursor.close()
