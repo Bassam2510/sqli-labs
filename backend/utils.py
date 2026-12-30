@@ -36,6 +36,12 @@ def serialize_rows(rows):
     return [[serialize_cell(cell) for cell in row] for row in rows]
 
 
+def _drain_result(cursor):
+    """Discard unread rows in bounded batches."""
+    while cursor.fetchmany(MAX_ROWS):
+        pass
+
+
 def timed_execute(cursor, query, params=None):
     """
     Run a query with a server-side execution cap.
@@ -64,6 +70,10 @@ def timed_execute(cursor, query, params=None):
         # scanning an unbounded result set.
         raw_rows = cursor.fetchmany(MAX_ROWS + 1) if cursor.with_rows else []
         columns = [d[0] for d in cursor.description] if cursor.description else []
+        truncated = len(raw_rows) > MAX_ROWS
+        if truncated:
+            raw_rows = raw_rows[:MAX_ROWS]
+            _drain_result(cursor)
     except mysql.connector.Error as e:
         # errno 3024 == "Query execution was interrupted, maximum statement
         # execution time exceeded" (MySQL 8 MAX_EXECUTION_TIME).
@@ -76,10 +86,6 @@ def timed_execute(cursor, query, params=None):
         raise
 
     elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
-
-    truncated = len(raw_rows) > MAX_ROWS
-    if truncated:
-        raw_rows = raw_rows[:MAX_ROWS]
 
     rows = serialize_rows(raw_rows)
     return rows, columns, elapsed_ms, truncated
