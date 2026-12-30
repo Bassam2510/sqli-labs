@@ -3,7 +3,7 @@ from flask import Flask, jsonify
 from flask_cors import CORS
 import mysql.connector
 
-from db_connection import get_conn
+from db_connection import get_conn, get_admin_conn
 from challenges.error_based import bp as error_based_bp
 from challenges.union_based import bp as union_based_bp
 from challenges.blind_boolean import bp as blind_boolean_bp
@@ -23,10 +23,6 @@ def create_app():
     def health():
         db_status = "disconnected"
         db_version = None
-        total_records = None
-        table_names = []
-        conn = None
-        cursor = None
         try:
             conn = get_conn()
             cursor = conn.cursor()
@@ -35,29 +31,16 @@ def create_app():
             if row:
                 db_status = "connected"
                 db_version = row[0]
-            cursor.execute("""SELECT table_name FROM information_schema.tables
-                              WHERE table_schema = %s AND table_type = 'BASE TABLE'""",
-                           (os.getenv("DB_NAME", "sakila"),))
-            table_names = [item[0] for item in cursor.fetchall()]
-            total_records = 0
-            for table_name in table_names:
-                cursor.execute(f"SELECT COUNT(*) FROM `{table_name}`")
-                total_records += cursor.fetchone()[0]
+            cursor.close()
+            conn.close()
         except Exception as e:
             db_status = f"error: {str(e)}"
-        finally:
-            if cursor:
-                cursor.close()
-            if conn:
-                conn.close()
 
         return jsonify({
             "status": "ok",
             "database": db_status,
             "database_version": db_version,
-            "database_name": os.getenv("DB_NAME", "sakila"),
-            "total_records": total_records,
-            "table_count": len(table_names) if db_status == "connected" else None,
+            "database_name": os.getenv("DB_NAME", "sqlilabs"),
         })
 
     @app.route("/api/challenges")
@@ -69,10 +52,10 @@ def create_app():
                 "category": "In-Band / Reflection",
                 "difficulty": "Intermediate",
                 "parameter": "numeric (ID)",
-                "target": "film.film_id",
+                "target": "products.id",
                 "path": "/error-based",
-                "description": "Film lookup by numeric ID directly interpolates input into SQL; database errors are reflected to demonstrate error-based injection.",
-                "concepts": ["Numeric Context Injection", "SQL Syntax Errors", "Database Error Reflection", "Schema Enumeration"],
+                "description": "Product lookup by ID directly interpolates into SQL; raw database error messages are reflected back to the client.",
+                "concepts": ["Type Mismatch", "XPath Injection (EXTRACTVALUE / UPDATEXML)", "Schema Enumeration", "Error Reflection"],
             },
             {
                 "id": "union-based",
@@ -80,31 +63,31 @@ def create_app():
                 "category": "In-Band / Result Set Extension",
                 "difficulty": "Easy to Medium",
                 "parameter": "string (LIKE '%search%')",
-                "target": "film.title",
+                "target": "products.name",
                 "path": "/union-based",
-                "description": "Film-title search demonstrates UNION SELECT and exposes how results from other Sakila tables can be appended to the result set.",
-                "concepts": ["Column Count Detection", "Data Type Compatibility", "information_schema Enumeration", "Sakila Table Extraction"],
+                "description": "Product search vulnerable to UNION SELECT queries; combine results with hidden tables like admin_secrets.",
+                "concepts": ["Column Count Detection", "Data Type Compatibility", "information_schema Enumeration", "CTF Flag Exfiltration"],
             },
             {
                 "id": "blind-boolean",
                 "title": "Blind Boolean-Based",
                 "category": "Inferential / Boolean Signal",
                 "difficulty": "Medium to Hard",
-                "parameter": "string (email and last name)",
-                "target": "customer.email & customer.last_name",
+                "parameter": "string (credentials)",
+                "target": "users.username & users.password",
                 "path": "/blind-boolean",
-                "description": "Customer-record verification reveals only a true/false signal; errors and record contents are masked, requiring logical inference.",
-                "concepts": ["Boolean Tautologies", "Inline Comments", "Substring Probing", "Blind Data Inference"],
+                "description": "Login check reveals only a binary true/false response; database errors are masked, requiring logical inference.",
+                "concepts": ["Authentication Bypass", "Boolean Tautologies", "Substring Probing", "Blind Binary Search"],
             },
             {
                 "id": "blind-time",
                 "title": "Blind Time-Based",
                 "category": "Inferential / Latency Channel",
                 "difficulty": "Advanced",
-                "parameter": "string (customer email lookup)",
-                "target": "customer.email",
+                "parameter": "string (username lookup)",
+                "target": "users.username",
                 "path": "/blind-time",
-                "description": "Customer email lookup returns a uniform response; conditional database delays provide the only observable signal.",
+                "description": "Username availability check leaks zero content difference; the only signal is database execution delay (SLEEP).",
                 "concepts": ["Time-Delay Injection", "SLEEP() Function", "Conditional Delays (IF)", "Side-Channel Timing Analysis"],
             },
         ])
@@ -117,16 +100,13 @@ def create_app():
             cursor = conn.cursor(dictionary=True)
 
             cursor.execute("""
-                SELECT c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_key
-                FROM information_schema.columns c
-                JOIN information_schema.tables t
-                  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-                WHERE c.table_schema = %s AND t.table_type = 'BASE TABLE'
-                ORDER BY c.table_name, c.ordinal_position
-            """, (os.getenv("DB_NAME", "sakila"),))
+                SELECT table_name, column_name, data_type, is_nullable, column_key
+                FROM information_schema.columns
+                WHERE table_schema = %s
+                ORDER BY table_name, ordinal_position
+            """, (os.getenv("DB_NAME", "sqlilabs"),))
             columns = cursor.fetchall()
 
-            # Group columns by table
             tables = {}
             for col in columns:
                 t_name = col.get("table_name") or col.get("TABLE_NAME")
@@ -147,7 +127,6 @@ def create_app():
                     "key": c_key
                 })
 
-            # Get row count for each table
             for t_name in tables:
                 cursor.execute(f"SELECT COUNT(*) as count FROM `{t_name}`")
                 row = cursor.fetchone()
@@ -162,11 +141,32 @@ def create_app():
 
     @app.route("/api/reset-db", methods=["POST"])
     def reset_database():
-        """The official Sakila reference dataset is intentionally not dropped/reset."""
-        return jsonify({
-            "status": "error",
-            "error": "Database reset is disabled for the Sakila reference dataset. Restarting the app preserves the official Sakila data."
-        }), 409
+        """
+        Resets the database tables and seeds to clean initial state.
+        Uses the admin DB connection (sqlilabs_admin), not the read-only app user.
+        """
+        try:
+            conn = get_admin_conn()
+            cursor = conn.cursor()
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            schema_path = os.path.join(base_dir, "db", "schema.sql")
+            seed_path = os.path.join(base_dir, "db", "seed.sql")
+
+            for script_path in [schema_path, seed_path]:
+                if os.path.exists(script_path):
+                    with open(script_path, "r") as f:
+                        sql = f.read()
+                    for _ in cursor.execute(sql, multi=True):
+                        pass
+
+            cursor.close()
+            conn.close()
+            return jsonify({
+                "status": "ok",
+                "message": "Database successfully reset to default schema and seed records."
+            })
+        except Exception as e:
+            return jsonify({"status": "error", "error": str(e)}), 500
 
     return app
 
