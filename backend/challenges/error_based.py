@@ -1,36 +1,81 @@
-"""Challenge 1: Error-based SQL injection against Sakila's film table."""
+"""
+Challenge 1: In-band Error-Based SQL Injection.
+
+Scenario: a "view product by ID" lookup. The vulnerable version concatenates
+the ID directly into a numeric context (no quotes), which is the classic
+setup for error-based extraction via functions like extractvalue()/updatexml().
+MySQL's own error text is reflected back to the client -- that reflection is
+the "in-band, error-based" part.
+"""
+import re
 from flask import Blueprint, request
 import mysql.connector
 from db_connection import get_conn
-from utils import timed_execute, challenge_response, require_json_fields
+from utils import (
+    timed_execute, challenge_response, require_json_fields, QueryTimeout
+)
 
 bp = Blueprint("error_based", __name__, url_prefix="/api/challenge/error-based")
 
 
 @bp.route("", methods=["POST"])
-@require_json_fields("mode", "film_id")
+@require_json_fields("mode", "product_id")
 def error_based():
     data = request.get_json()
     mode = data["mode"]
-    film_id = str(data["film_id"])
+    product_id = str(data["product_id"])
+
     conn = get_conn()
     cursor = conn.cursor()
     try:
         if mode == "vulnerable":
-            query = f"SELECT film_id, title, rental_rate FROM film WHERE film_id = {film_id}"
+            # Intentionally unsafe: raw string interpolation, no quotes (numeric context).
+            query = f"SELECT id, name, price FROM products WHERE id = {product_id}"
             query_shown = query
             try:
-                rows, columns, elapsed = timed_execute(cursor, query)
-                return challenge_response(query_shown, mode, success=True, columns=columns, rows=rows, elapsed_ms=elapsed)
+                rows, columns, elapsed, truncated = timed_execute(cursor, query)
+                return challenge_response(query_shown, mode, success=True,
+                                           columns=columns, rows=rows,
+                                           elapsed_ms=elapsed, truncated=truncated)
+            except QueryTimeout as qt:
+                return challenge_response(query_shown, mode, success=False,
+                                           timed_out=True,
+                                           message=f"Query timed out after {qt.timeout_ms} ms.")
             except mysql.connector.Error as db_err:
-                return challenge_response(query_shown, mode, success=False, error=str(db_err.msg))
-        query = "SELECT film_id, title, rental_rate FROM film WHERE film_id = %s"
-        query_shown = f"{query}   -- params: ({film_id!r},)"
-        try:
-            rows, columns, elapsed = timed_execute(cursor, query, (film_id,))
-            return challenge_response(query_shown, mode, success=True, columns=columns, rows=rows, elapsed_ms=elapsed)
-        except mysql.connector.Error as db_err:
-            return challenge_response(query_shown, mode, success=False, error=str(db_err.msg))
+                # The whole point of error-based SQLi: the DB error is returned to the client.
+                return challenge_response(query_shown, mode, success=False,
+                                           error=str(db_err.msg))
+        else:
+            # Secure: input validated as strict integer, then parameterized.
+            if not re.fullmatch(r"\d+", product_id):
+                return challenge_response(
+                    query_shown="SELECT id, name, price FROM products WHERE id = %s"
+                                "   -- rejected: not an integer",
+                    mode=mode,
+                    success=False,
+                    validation_error=True,
+                    message=(
+                        "Input rejected in Secure mode: product_id must be a strict "
+                        "integer. The parameterized query never saw this value."
+                    ),
+                )
+
+            query = "SELECT id, name, price FROM products WHERE id = %s"
+            query_shown = f"{query}   -- params: ({product_id!r},)"
+            try:
+                rows, columns, elapsed, truncated = timed_execute(
+                    cursor, query, (product_id,)
+                )
+                return challenge_response(query_shown, mode, success=True,
+                                           columns=columns, rows=rows,
+                                           elapsed_ms=elapsed, truncated=truncated)
+            except QueryTimeout as qt:
+                return challenge_response(query_shown, mode, success=False,
+                                           timed_out=True,
+                                           message=f"Query timed out after {qt.timeout_ms} ms.")
+            except mysql.connector.Error as db_err:
+                return challenge_response(query_shown, mode, success=False,
+                                           error=str(db_err.msg))
     finally:
         cursor.close()
         conn.close()
