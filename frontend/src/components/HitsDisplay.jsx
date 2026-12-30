@@ -4,7 +4,8 @@ import { highlightSql } from '../utils/sqlHighlighter'
 /**
  * Enhanced HitsDisplay component.
  * Provides rich visual feedback on SQL injection results, execution latency,
- * reflected errors, extracted values, syntax-highlighted SQL, and query diffing.
+ * reflected errors, extracted secrets, syntax-highlighted SQL, and query diffing.
+ * Also surfaces timeout (5s cap) and secure-mode input validation states.
  */
 export default function HitsDisplay({
   result,
@@ -19,10 +20,12 @@ export default function HitsDisplay({
 
   if (!result) return null
 
-  const { query, elapsed_ms, error, message, success, rows, columns } = result
+  const {
+    query, elapsed_ms, error, message, success, rows, columns,
+    timed_out, validation_error, truncated, total_rows
+  } = result
   const rowCount = rows ? rows.length : 0
 
-  // Copy helpers
   function copyToClipboard(text, setCopied) {
     if (!text) return
     navigator.clipboard.writeText(text).then(() => {
@@ -40,23 +43,30 @@ export default function HitsDisplay({
     }
   }
 
-  // Analyze time-based delay (> 1200ms usually indicates successful SLEEP)
   const isTimeDelayed = elapsed_ms != null && elapsed_ms >= 1200
   const isTimeChallenge = challengeType === 'blind-time'
 
-  // Analyze injection outcome state
   let hitStatus = {
     badge: 'Query Executed',
     theme: 'neutral',
     description: 'The database executed the query normally.'
   }
 
-  if (mode === 'vulnerable') {
+  if (timed_out) {
+    hitStatus = {
+      badge: 'Query Timed Out (5s cap)',
+      theme: 'exploit',
+      description:
+        'The query exceeded the 5-second server-side MAX_EXECUTION_TIME cap and was '
+        + 'aborted. This prevents a single heavy payload (e.g. SLEEP(10)) from '
+        + 'hanging the whole site during a live demo.'
+    }
+  } else if (mode === 'vulnerable') {
     if (extractedSecret) {
       hitStatus = {
         badge: 'In-Band Data Exfiltrated!',
         theme: 'exploit',
-        description: 'An error-producing expression caused the database to return diagnostic information to the client.'
+        description: 'XPath error reflection forced the database to leak confidential data inside the error message.'
       }
     } else if (error) {
       hitStatus = {
@@ -72,15 +82,15 @@ export default function HitsDisplay({
       }
     } else if (challengeType === 'blind-boolean' && success) {
       hitStatus = {
-        badge: 'Boolean Condition Succeeded!',
+        badge: 'Authentication Bypassed!',
         theme: 'exploit',
-        description: 'A tautology or comment payload caused the customer-record check to evaluate to TRUE.'
+        description: 'Tautology or comment-out payload caused the boolean check to evaluate to TRUE.'
       }
-    } else if (challengeType === 'union-based' && rows && rows.some(r => JSON.stringify(r).includes('@sakilacustomer.org'))) {
+    } else if (challengeType === 'union-based' && rows && rows.some(r => JSON.stringify(r).includes('FLAG{') || JSON.stringify(r).includes('sk_demo'))) {
       hitStatus = {
-        badge: 'Sakila Customer Data Returned!',
+        badge: 'Hidden Secrets Extracted!',
         theme: 'exploit',
-        description: 'UNION SELECT appended rows from another Sakila table directly into the film result set.'
+        description: 'UNION SELECT appended rows from confidential tables directly into the application result set.'
       }
     } else if (rowCount > 1 && challengeType === 'error-based') {
       hitStatus = {
@@ -91,7 +101,16 @@ export default function HitsDisplay({
     }
   } else {
     // Secure mode
-    if (error) {
+    if (validation_error) {
+      hitStatus = {
+        badge: 'Rejected by Input Validation',
+        theme: 'secure',
+        description:
+          'Non-numeric input was rejected before reaching the database. In Secure '
+          + 'mode, product_id is validated as a strict integer, so injection strings '
+          + 'are never even sent to the parameterized query.'
+      }
+    } else if (error) {
       hitStatus = {
         badge: 'Parameter Execution Error',
         theme: 'neutral',
@@ -120,10 +139,9 @@ export default function HitsDisplay({
           </span>
         </div>
 
-        {/* Execution Metrics */}
         <div className="hits-metrics">
           {elapsed_ms != null && (
-            <div className={`metric-badge ${isTimeDelayed ? 'metric-delayed' : ''}`} title="Server query latency">
+            <div className={`metric-badge ${isTimeDelayed || timed_out ? 'metric-delayed' : ''}`} title="Server query latency">
               <span className="metric-label">Latency:</span>
               <strong className="metric-value">{elapsed_ms} ms</strong>
             </div>
@@ -137,24 +155,34 @@ export default function HitsDisplay({
         </div>
       </div>
 
-      {/* Latency Meter Bar (especially useful for blind-time) */}
+      {/* Latency Meter Bar */}
       {elapsed_ms != null && (
         <div className="latency-bar-container">
           <div className="latency-bar-track">
             <div
-              className={`latency-bar-fill ${isTimeDelayed ? 'fill-delayed' : 'fill-normal'}`}
+              className={`latency-bar-fill ${isTimeDelayed || timed_out ? 'fill-delayed' : 'fill-normal'}`}
               style={{ width: `${Math.min(100, Math.max(3, (elapsed_ms / 2500) * 100))}%` }}
             ></div>
           </div>
           <div className="latency-bar-legend">
             <span>0 ms</span>
             <span>Baseline (&lt;50 ms)</span>
-            <span className={isTimeDelayed ? 'legend-delayed-active' : ''}>Target Delay (&gt;1500 ms)</span>
+            <span className={(isTimeDelayed || timed_out) ? 'legend-delayed-active' : ''}>Target Delay (&gt;1500 ms)</span>
           </div>
         </div>
       )}
 
-      {/* Exfiltrated Data Callout (If XPath or regex detected data) */}
+      {/* Truncation banner */}
+      {truncated && (
+        <div className="hits-footer-note" style={{ borderColor: 'var(--amber-border)', background: 'var(--amber-bg)', color: 'var(--amber-text)' }}>
+          <span className="note-title">Results truncated:</span>{' '}
+          {total_rows != null
+            ? `Showing first ${rowCount} of ${total_rows} rows.`
+            : `Showing first ${rowCount} rows — more results were truncated.`}
+        </div>
+      )}
+
+      {/* Exfiltrated Data Callout */}
       {extractedSecret && (
         <div className="extracted-secret-card">
           <div className="extracted-secret-header">
@@ -162,7 +190,7 @@ export default function HitsDisplay({
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
-            <strong>Data Captured in Error Reflection:</strong>
+            <strong>Leaked Data Captured in Error Reflection:</strong>
           </div>
           <div className="extracted-secret-value">
             <code>{extractedSecret}</code>
@@ -185,25 +213,37 @@ export default function HitsDisplay({
         </div>
       )}
 
-      {/* Boolean Result Banner */}
-      {challengeType === 'blind-boolean' && message && (
-        <div className={`status-banner-large ${success ? 'banner-success' : 'banner-fail'}`}>
-          <div className="banner-icon">
-            {success ? '✓' : '✗'}
+      {/* Timeout banner */}
+      {timed_out && (
+        <div className="status-banner-large banner-neutral">
+          <div className="banner-icon">⏱</div>
+          <div className="banner-content">
+            <div className="banner-title">{message || 'Query timed out'}</div>
+            <div className="banner-subtext">
+              Server-side MAX_EXECUTION_TIME={Math.round((elapsed_ms || 5000))} ms cap enforced.
+              The query was aborted so one slow payload cannot hang the site.
+            </div>
           </div>
+        </div>
+      )}
+
+      {/* Boolean Login Banner */}
+      {challengeType === 'blind-boolean' && message && !timed_out && (
+        <div className={`status-banner-large ${success ? 'banner-success' : 'banner-fail'}`}>
+          <div className="banner-icon">{success ? '✓' : '✗'}</div>
           <div className="banner-content">
             <div className="banner-title">{message}</div>
             <div className="banner-subtext">
               {success
-                ? 'A matching customer record was found; the query evaluated to TRUE.'
-                : 'No matching customer record was found; the query evaluated to FALSE.'}
+                ? 'Authentication successful. The query evaluated to TRUE for at least one record.'
+                : 'Authentication failed. The query returned zero matching records.'}
             </div>
           </div>
         </div>
       )}
 
       {/* Time-Based Message Banner */}
-      {challengeType === 'blind-time' && message && (
+      {challengeType === 'blind-time' && message && !timed_out && (
         <div className="status-banner-large banner-neutral">
           <div className="banner-icon">⏱</div>
           <div className="banner-content">
