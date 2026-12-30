@@ -65,29 +65,29 @@ def create_app():
                 "parameter": "string (title LIKE '%search%')",
                 "target": "film.title",
                 "path": "/union-based",
-                "description": "Film search vulnerable to UNION SELECT queries; combine results with hidden tables like admin_secrets.",
-                "concepts": ["Column Count Detection", "Data Type Compatibility", "information_schema Enumeration", "CTF Flag Exfiltration"],
+                "description": "Film search vulnerable to UNION SELECT queries; combine results with other Sakila tables like customer, payment, or actor.",
+                "concepts": ["Column Count Detection", "Data Type Compatibility", "information_schema Enumeration", "Cross-table Exfiltration"],
             },
             {
                 "id": "blind-boolean",
                 "title": "Blind Boolean-Based",
                 "category": "Inferential / Boolean Signal",
                 "difficulty": "Medium to Hard",
-                "parameter": "string (credentials)",
-                "target": "users.username & users.password",
+                "parameter": "email + last_name",
+                "target": "customer.email & customer.last_name",
                 "path": "/blind-boolean",
-                "description": "Login check reveals only a binary true/false response; database errors are masked, requiring logical inference.",
-                "concepts": ["Authentication Bypass", "Boolean Tautologies", "Substring Probing", "Blind Binary Search"],
+                "description": "Customer record check reveals only a binary true/false response; database errors are masked, requiring logical inference.",
+                "concepts": ["Boolean Tautologies", "Substring Probing", "Scalar Subqueries", "Blind Binary Search"],
             },
             {
                 "id": "blind-time",
                 "title": "Blind Time-Based",
                 "category": "Inferential / Latency Channel",
                 "difficulty": "Advanced",
-                "parameter": "string (username lookup)",
-                "target": "users.username",
+                "parameter": "email lookup",
+                "target": "customer.email",
                 "path": "/blind-time",
-                "description": "Username availability check leaks zero content difference; the only signal is database execution delay (SLEEP).",
+                "description": "Customer email lookup leaks zero content difference; the only signal is database execution delay (SLEEP / BENCHMARK).",
                 "concepts": ["Time-Delay Injection", "SLEEP() Function", "Conditional Delays (IF)", "Side-Channel Timing Analysis"],
             },
         ])
@@ -141,12 +141,7 @@ def create_app():
 
     @app.route("/api/reset-db", methods=["POST"])
     def reset_database():
-        """
-        Resets the lab tables and seeds to clean initial state.
-        Uses the admin DB connection (sqlilabs_admin), not the read-only app user.
-        Note: only drops/recreates the lab tables (users, products, admin_secrets)
-        -- it does not touch the Sakila sample tables.
-        """
+        """Resets the lab tables (users, products, admin_secrets) only."""
         try:
             conn = get_admin_conn()
             cursor = conn.cursor()
