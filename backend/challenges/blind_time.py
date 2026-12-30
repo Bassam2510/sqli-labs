@@ -1,36 +1,76 @@
-"""Challenge 4: Time-based blind injection using Sakila customer email lookup."""
+"""
+Challenge 4: Blind Time-Based SQL Injection.
+
+Scenario: a "check username availability" lookup. The response body is
+identical no matter what (no boolean leak, no error leak) -- the only signal
+an attacker (or student) has is response latency, e.g. via SLEEP()-style
+payloads. We return elapsed_ms so the Live Query Visualizer can plot it,
+which is a platform teaching feature, not something a real attacker would
+have.
+
+NOTE: With QUERY_TIMEOUT_MS=5000, SLEEP(6)+ payloads now abort at 5s and
+return timed_out=True instead of hanging. That is intentional (DoS prevention).
+"""
 from flask import Blueprint, request
 import mysql.connector
 from db_connection import get_conn
-from utils import timed_execute, challenge_response, require_json_fields
+from utils import (
+    timed_execute, challenge_response, require_json_fields, QueryTimeout
+)
 
 bp = Blueprint("blind_time", __name__, url_prefix="/api/challenge/blind-time")
 
 
 @bp.route("", methods=["POST"])
-@require_json_fields("mode", "email")
+@require_json_fields("mode", "username")
 def blind_time():
     data = request.get_json()
     mode = data["mode"]
-    email = str(data["email"])
+    username = str(data["username"])
+
     conn = get_conn()
     cursor = conn.cursor()
     try:
         if mode == "vulnerable":
-            query = f"SELECT customer_id FROM customer WHERE email='{email}'"
+            query = f"SELECT id FROM users WHERE username='{username}'"
             query_shown = query
             try:
-                _rows, _columns, elapsed = timed_execute(cursor, query)
-                return challenge_response(query_shown, mode, success=None, elapsed_ms=elapsed, message="Request processed")
+                _rows, _columns, elapsed, _truncated = timed_execute(cursor, query)
+                return challenge_response(
+                    query_shown, mode, success=None, elapsed_ms=elapsed,
+                    message="Request processed"
+                )
+            except QueryTimeout as qt:
+                return challenge_response(
+                    query_shown, mode, success=None, timed_out=True,
+                    message=f"Request timed out after {qt.timeout_ms} ms"
+                )
             except mysql.connector.Error:
-                return challenge_response(query_shown, mode, success=None, message="Request processed")
-        query = "SELECT customer_id FROM customer WHERE email=%s"
-        query_shown = f"{query}   -- params: ({email!r},)"
-        try:
-            _rows, _columns, elapsed = timed_execute(cursor, query, (email,))
-            return challenge_response(query_shown, mode, success=None, elapsed_ms=elapsed, message="Request processed")
-        except mysql.connector.Error:
-            return challenge_response(query_shown, mode, success=None, message="Request processed")
+                return challenge_response(
+                    query_shown, mode, success=None,
+                    message="Request processed"
+                )
+        else:
+            query = "SELECT id FROM users WHERE username=%s"
+            query_shown = f"{query}   -- params: ({username!r},)"
+            try:
+                _rows, _columns, elapsed, _truncated = timed_execute(
+                    cursor, query, (username,)
+                )
+                return challenge_response(
+                    query_shown, mode, success=None, elapsed_ms=elapsed,
+                    message="Request processed"
+                )
+            except QueryTimeout as qt:
+                return challenge_response(
+                    query_shown, mode, success=None, timed_out=True,
+                    message=f"Request timed out after {qt.timeout_ms} ms"
+                )
+            except mysql.connector.Error:
+                return challenge_response(
+                    query_shown, mode, success=None,
+                    message="Request processed"
+                )
     finally:
         cursor.close()
         conn.close()
