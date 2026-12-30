@@ -4,7 +4,7 @@ import { highlightSql } from '../utils/sqlHighlighter'
 /**
  * Enhanced HitsDisplay component.
  * Provides rich visual feedback on SQL injection results, execution latency,
- * reflected errors, extracted secrets, syntax-highlighted SQL, and query diffing.
+ * reflected errors, extracted values, syntax-highlighted SQL, and query diffing.
  */
 export default function HitsDisplay({
   result,
@@ -56,7 +56,7 @@ export default function HitsDisplay({
       hitStatus = {
         badge: 'In-Band Data Exfiltrated!',
         theme: 'exploit',
-        description: 'XPath error reflection forced the database to leak confidential data inside the error message.'
+        description: 'An error-producing expression caused the database to return diagnostic information to the client.'
       }
     } else if (error) {
       hitStatus = {
@@ -72,15 +72,15 @@ export default function HitsDisplay({
       }
     } else if (challengeType === 'blind-boolean' && success) {
       hitStatus = {
-        badge: 'Authentication Bypassed!',
+        badge: 'Boolean Condition Succeeded!',
         theme: 'exploit',
-        description: 'Tautology or comment-out payload caused the boolean check to evaluate to TRUE.'
+        description: 'A tautology or comment payload caused the customer-record check to evaluate to TRUE.'
       }
-    } else if (challengeType === 'union-based' && rows && rows.some(r => JSON.stringify(r).includes('FLAG{') || JSON.stringify(r).includes('sk_demo'))) {
+    } else if (challengeType === 'union-based' && rows && rows.some(r => JSON.stringify(r).includes('@sakilacustomer.org'))) {
       hitStatus = {
-        badge: 'Hidden Secrets Extracted!',
+        badge: 'Sakila Customer Data Returned!',
         theme: 'exploit',
-        description: 'UNION SELECT appended rows from confidential tables directly into the application result set.'
+        description: 'UNION SELECT appended rows from another Sakila table directly into the film result set.'
       }
     } else if (rowCount > 1 && challengeType === 'error-based') {
       hitStatus = {
@@ -162,7 +162,7 @@ export default function HitsDisplay({
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
-            <strong>Leaked Data Captured in Error Reflection:</strong>
+            <strong>Data Captured in Error Reflection:</strong>
           </div>
           <div className="extracted-secret-value">
             <code>{extractedSecret}</code>
@@ -185,7 +185,7 @@ export default function HitsDisplay({
         </div>
       )}
 
-      {/* Boolean Login Banner */}
+      {/* Boolean Result Banner */}
       {challengeType === 'blind-boolean' && message && (
         <div className={`status-banner-large ${success ? 'banner-success' : 'banner-fail'}`}>
           <div className="banner-icon">
@@ -195,8 +195,8 @@ export default function HitsDisplay({
             <div className="banner-title">{message}</div>
             <div className="banner-subtext">
               {success
-                ? 'Authentication successful. The query evaluated to TRUE for at least one record.'
-                : 'Authentication failed. The query returned zero matching records.'}
+                ? 'A matching customer record was found; the query evaluated to TRUE.'
+                : 'No matching customer record was found; the query evaluated to FALSE.'}
             </div>
           </div>
         </div>

@@ -9,10 +9,10 @@ const FALLBACK_CHALLENGES = [
     title: 'In-Band Error-Based',
     category: 'Reflection Channel',
     difficulty: 'Intermediate',
-    target: 'products.id (numeric)',
+    target: 'film.film_id (numeric)',
     path: '/error-based',
-    description: 'Product lookup by ID concatenates directly into a numeric SQL context. Unhandled MySQL errors reflect back to the client, allowing data exfiltration via XPath functions.',
-    concepts: ['Numeric Context Injection', 'XPath Extraction (EXTRACTVALUE)', 'UPDATEXML Exploitation', 'Schema Enumeration'],
+    description: 'Film lookup by ID concatenates input into a numeric SQL context. Database errors are reflected to demonstrate error-based injection against Sakila.',
+    concepts: ['Numeric Context Injection', 'SQL Syntax Errors', 'Error Reflection', 'Schema Enumeration'],
   },
   {
     id: 'union-based',
@@ -20,10 +20,10 @@ const FALLBACK_CHALLENGES = [
     title: 'UNION-Based Injection',
     category: 'Result Set Extension',
     difficulty: 'Easy - Medium',
-    target: 'products.name (LIKE search)',
+    target: 'film.title (LIKE search)',
     path: '/union-based',
-    description: 'Product search concatenates user input into a LIKE clause. An attacker uses UNION SELECT to append secret rows from hidden tables like admin_secrets.',
-    concepts: ['ORDER BY Column Discovery', 'Data Type Alignment', 'information_schema Traversal', 'CTF Flag Exfiltration'],
+    description: 'Film search concatenates user input into a LIKE clause. UNION SELECT can append records from other Sakila tables such as customer.',
+    concepts: ['ORDER BY Column Discovery', 'Data Type Alignment', 'information_schema Traversal', 'Sakila Table Extraction'],
   },
   {
     id: 'blind-boolean',
@@ -31,10 +31,10 @@ const FALLBACK_CHALLENGES = [
     title: 'Blind Boolean-Based',
     category: 'Binary Inference',
     difficulty: 'Medium - Hard',
-    target: 'users credentials',
+    target: 'customer.email & customer.last_name',
     path: '/blind-boolean',
-    description: 'Login form masks raw DB errors and reveals only a true/false binary signal. Attackers infer database records bit-by-bit using tautologies and substring logic.',
-    concepts: ['Authentication Bypass', 'Tautology (OR 1=1)', 'Inline Comment Truncation', 'Blind Character Probing'],
+    description: 'Customer-record verification masks errors and row contents, revealing only a true/false signal for boolean inference against Sakila customer data.',
+    concepts: ['Boolean Tautologies', 'Inline Comment Truncation', 'Substring Probing', 'Blind Data Inference'],
   },
   {
     id: 'blind-time',
@@ -42,9 +42,9 @@ const FALLBACK_CHALLENGES = [
     title: 'Blind Time-Based',
     category: 'Latency Side-Channel',
     difficulty: 'Advanced',
-    target: 'users.username',
+    target: 'customer.email',
     path: '/blind-time',
-    description: 'Username availability check reveals no content difference or errors. Attackers extract data by forcing conditional database delays using SLEEP().',
+    description: 'Customer email lookup masks content differences. Conditional database delays provide a timing side channel against Sakila.',
     concepts: ['Time-Delay Injection', 'SLEEP() Function', 'Conditional Execution (IF)', 'Latency Meter Analysis'],
   },
 ]
@@ -104,11 +104,11 @@ export default function Home({ onOpenSchema }) {
             <span className="meta-card-label">Dual-Mode Architecture</span>
           </div>
           <div className="meta-card">
-            <span className="meta-card-num">24+</span>
-            <span className="meta-card-label">Realistic Attack Scenarios</span>
+            <span className="meta-card-num">{health?.total_records ? Number(health.total_records).toLocaleString() : 'Loading'}</span>
+            <span className="meta-card-label">Sakila Dataset Records</span>
           </div>
           <div className="meta-card">
-            <span className="meta-card-num">{health?.database === 'connected' ? 'MariaDB' : 'Active'}</span>
+            <span className="meta-card-num">{health?.database === 'connected' ? 'MySQL' : 'Active'}</span>
             <span className="meta-card-label">Live Isolated Database</span>
           </div>
         </div>
@@ -194,7 +194,7 @@ export default function Home({ onOpenSchema }) {
             </div>
             <pre className="arch-code">
               <code>{`# Vulnerable: Raw string interpolation
-query = f"SELECT * FROM products WHERE id = {product_id}"
+query = f"SELECT film_id, title, rental_rate FROM film WHERE film_id = {film_id}"
 cursor.execute(query)`}</code>
             </pre>
             <p>
@@ -214,8 +214,8 @@ cursor.execute(query)`}</code>
             </div>
             <pre className="arch-code">
               <code>{`# Secure: Parameterized prepared statement
-query = "SELECT * FROM products WHERE id = %s"
-cursor.execute(query, (product_id,))`}</code>
+query = "SELECT film_id, title, rental_rate FROM film WHERE film_id = %s"
+cursor.execute(query, (film_id,))`}</code>
             </pre>
             <p>
               The SQL template and user data are transmitted in separate database protocol packets.

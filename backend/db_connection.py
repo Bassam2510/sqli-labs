@@ -20,7 +20,7 @@ def get_pool():
             port=int(os.getenv("DB_PORT", "3306")),
             user=os.getenv("DB_USER", "root"),
             password=os.getenv("DB_PASSWORD", "sqlilabs_root_pw"),
-            database=os.getenv("DB_NAME", "sqlilabs"),
+            database=os.getenv("DB_NAME", "sakila"),
             autocommit=True,
         )
     return _pool

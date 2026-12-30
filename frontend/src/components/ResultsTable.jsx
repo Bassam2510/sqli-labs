@@ -2,26 +2,23 @@ import React, { useState } from 'react'
 
 /**
  * Enhanced ResultsTable with row counting, search filter,
- * and automatic detection/highlighting of exfiltrated CTF flags and secrets.
+ * and automatic highlighting of extracted Sakila customer email records.
  */
 export default function ResultsTable({ columns, rows, title = "Query Result Set" }) {
   const [filterText, setFilterText] = useState('')
 
   if (!columns || columns.length === 0) return null
 
-  // Check if a cell contains sensitive exfiltrated assets
+  // Check if a cell contains customer email values returned through UNION
   function isSensitiveCell(cell) {
     if (!cell) return false
     const str = String(cell)
     return (
-      str.includes('FLAG{') ||
-      str.includes('sk_demo_') ||
-      str.includes('Rotate demo') ||
-      str.includes('admin_secrets')
+      str.includes('@sakilacustomer.org')
     )
   }
 
-  // Check if an entire row contains injected secrets
+  // Check if an entire row contains extracted customer rows
   function isSensitiveRow(row) {
     return row.some(cell => isSensitiveCell(cell))
   }
@@ -103,7 +100,7 @@ export default function ResultsTable({ columns, rows, title = "Query Result Set"
                     })}
                     <td className="td-status">
                       {sensitive ? (
-                        <span className="tag-secret-asset">Exfiltrated Secret</span>
+                        <span className="tag-secret-asset">Extracted Sakila Data</span>
                       ) : (
                         <span className="tag-standard">Standard Row</span>
                       )}

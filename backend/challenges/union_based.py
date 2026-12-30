@@ -1,11 +1,4 @@
-"""
-Challenge 2: UNION-Based SQL Injection.
-
-Scenario: a product search box. The vulnerable version concatenates the
-search term into a LIKE clause. Because `products` and `admin_secrets` both
-have 3 selected columns of compatible types, a UNION SELECT payload against
-admin_secrets returns in-band.
-"""
+"""Challenge 2: UNION-based SQL injection against Sakila's film catalogue."""
 from flask import Blueprint, request
 import mysql.connector
 from db_connection import get_conn
@@ -20,31 +13,25 @@ def union_based():
     data = request.get_json()
     mode = data["mode"]
     search = str(data["search"])
-
     conn = get_conn()
     cursor = conn.cursor()
     try:
         if mode == "vulnerable":
-            query = f"SELECT id, name, price FROM products WHERE name LIKE '%{search}%'"
+            query = f"SELECT film_id, title, rental_rate FROM film WHERE title LIKE '%{search}%'"
             query_shown = query
             try:
                 rows, columns, elapsed = timed_execute(cursor, query)
-                return challenge_response(query_shown, mode, success=True,
-                                           columns=columns, rows=rows, elapsed_ms=elapsed)
+                return challenge_response(query_shown, mode, success=True, columns=columns, rows=rows, elapsed_ms=elapsed)
             except mysql.connector.Error as db_err:
-                return challenge_response(query_shown, mode, success=False,
-                                           error=str(db_err.msg))
-        else:
-            query = "SELECT id, name, price FROM products WHERE name LIKE %s"
-            param = f"%{search}%"
-            query_shown = f"{query}   -- params: ({param!r},)"
-            try:
-                rows, columns, elapsed = timed_execute(cursor, query, (param,))
-                return challenge_response(query_shown, mode, success=True,
-                                           columns=columns, rows=rows, elapsed_ms=elapsed)
-            except mysql.connector.Error as db_err:
-                return challenge_response(query_shown, mode, success=False,
-                                           error=str(db_err.msg))
+                return challenge_response(query_shown, mode, success=False, error=str(db_err.msg))
+        query = "SELECT film_id, title, rental_rate FROM film WHERE title LIKE %s"
+        param = f"%{search}%"
+        query_shown = f"{query}   -- params: ({param!r},)"
+        try:
+            rows, columns, elapsed = timed_execute(cursor, query, (param,))
+            return challenge_response(query_shown, mode, success=True, columns=columns, rows=rows, elapsed_ms=elapsed)
+        except mysql.connector.Error as db_err:
+            return challenge_response(query_shown, mode, success=False, error=str(db_err.msg))
     finally:
         cursor.close()
         conn.close()

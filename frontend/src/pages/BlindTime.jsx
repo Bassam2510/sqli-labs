@@ -9,23 +9,23 @@ import { CHALLENGE_DETAILS } from '../data/challengeData'
 
 export default function BlindTime({ mode, setMode }) {
   const challenge = CHALLENGE_DETAILS['blind-time']
-  const [username, setUsername] = useState('alice')
+  const [email, setEmail] = useState('MARY.SMITH@sakilacustomer.org')
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [lastSubmittedUsername, setLastSubmittedUsername] = useState('alice')
+  const [lastSubmittedEmail, setLastSubmittedEmail] = useState('MARY.SMITH@sakilacustomer.org')
 
-  async function handleSubmit(e, overrideU) {
+  async function handleSubmit(e, overrideEmail) {
     if (e) e.preventDefault()
-    const uToRun = overrideU !== undefined ? overrideU : username
+    const emailToRun = overrideEmail !== undefined ? overrideEmail : email
     setLoading(true)
-    setLastSubmittedUsername(uToRun)
+    setLastSubmittedEmail(emailToRun)
     try {
-      const data = await runBlindTime(mode, uToRun)
+      const data = await runBlindTime(mode, emailToRun)
       setResult(data)
     } catch (err) {
       setResult({
         mode,
-        query: `SELECT id FROM users WHERE username='${uToRun}'`,
+        query: `SELECT customer_id FROM customer WHERE email='${emailToRun}'`,
         error: err.message,
         success: null,
         message: 'Request processed'
@@ -36,9 +36,9 @@ export default function BlindTime({ mode, setMode }) {
   }
 
   function handleSelectExample(payload) {
-    if (payload.username !== undefined) {
-      setUsername(payload.username)
-      handleSubmit(null, payload.username)
+    if (payload.email !== undefined) {
+      setEmail(payload.email)
+      handleSubmit(null, payload.email)
     }
   }
 
@@ -72,34 +72,34 @@ export default function BlindTime({ mode, setMode }) {
             onModeChange={() => setResult(null)}
           />
 
-          {/* Username Check Interface */}
+          {/* Customer Email Lookup Interface */}
           <div className="simulated-app-card">
             <div className="app-card-header">
               <span className="terminal-dot red"></span>
               <span className="terminal-dot yellow"></span>
               <span className="terminal-dot green"></span>
-              <span className="app-card-title">Registration Service &bull; Availability Check</span>
+              <span className="app-card-title">Sakila Customer Email Lookup</span>
             </div>
 
             <form onSubmit={(e) => handleSubmit(e)} className="target-form">
               <div className="form-group">
-                <label htmlFor="usernameLookupInput" className="form-label">
-                  Username to Check (<code>username</code>)
+                <label htmlFor="emailLookupInput" className="form-label">
+                  Customer Email (<code>customer.email</code>)
                 </label>
                 <div className="input-with-actions">
                   <input
-                    id="usernameLookupInput"
+                    id="emailLookupInput"
                     type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Enter username or time-delay injection..."
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter customer email or time-delay payload..."
                     className="form-input code-font"
                   />
-                  {username && (
+                  {email && (
                     <button
                       type="button"
                       className="input-clear-btn"
-                      onClick={() => setUsername('')}
+                      onClick={() => setEmail('')}
                       title="Clear input"
                     >
                       ✕
@@ -108,7 +108,7 @@ export default function BlindTime({ mode, setMode }) {
                 </div>
                 <span className="field-hint">
                   {mode === 'vulnerable'
-                    ? "String context: single quote breaks out: SELECT id FROM users WHERE username='...'"
+                    ? "String context: single quote breaks out: SELECT customer_id FROM customer WHERE email='...'"
                     : 'Parameterized: safe placeholder %s (functions like SLEEP() are never evaluated).'}
                 </span>
               </div>
@@ -125,7 +125,7 @@ export default function BlindTime({ mode, setMode }) {
                     </>
                   ) : (
                     <>
-                      <span>Check Username</span>
+                      <span>Look Up Email</span>
                       <span className="btn-arrow">→</span>
                     </>
                   )}
@@ -133,12 +133,12 @@ export default function BlindTime({ mode, setMode }) {
 
                 <div className="quick-fill-chips">
                   <span className="quick-fill-label">Quick test:</span>
-                  <button type="button" onClick={() => { setUsername('alice'); handleSubmit(null, 'alice'); }}>
-                    alice (Fast)
+                  <button type="button" onClick={() => { setEmail('MARY.SMITH@sakilacustomer.org'); handleSubmit(null, 'MARY.SMITH@sakilacustomer.org'); }}>
+                    Known Customer (Fast)
                   </button>
                   <button type="button" onClick={() => {
-                    const pl = "alice' AND SLEEP(2)-- -"
-                    setUsername(pl)
+                    const pl = "x' OR IF(1=1,SLEEP(2)=0,0) LIMIT 1-- -"
+                    setEmail(pl)
                     handleSubmit(null, pl)
                   }}>
                     SLEEP(2) (Delay)
@@ -153,7 +153,7 @@ export default function BlindTime({ mode, setMode }) {
           <ExamplesPanel
             examples={challenge.examples}
             onSelectExample={handleSelectExample}
-            currentPayload={username}
+            currentPayload={email}
           />
         </div>
 
@@ -164,7 +164,7 @@ export default function BlindTime({ mode, setMode }) {
               <HitsDisplay
                 result={result}
                 mode={mode}
-                payloadText={lastSubmittedUsername}
+                payloadText={lastSubmittedEmail}
                 challengeType="blind-time"
                 baseTemplate={challenge.baseQueryTemplate}
               />
@@ -174,15 +174,15 @@ export default function BlindTime({ mode, setMode }) {
               <div className="empty-state-icon">⏱</div>
               <h3>Timing Channel Awaiting Request</h3>
               <p>
-                Submit a username above or test a delay payload from the
+                Submit a customer email above or test a delay payload from the
                 <strong> Interactive Injection Playbook</strong>. Observe how
                 unconditional and conditional <code>SLEEP()</code> statements create
                 measurable latency differences on the timing meter.
               </p>
               <div className="empty-state-suggestions">
-                <span className="suggestion-pill">1. Test normal "alice" (~2ms)</span>
+                <span className="suggestion-pill">1. Test a known Sakila customer email (~2ms)</span>
                 <span className="suggestion-pill">2. Inject 2-second sleep (~2000ms)</span>
-                <span className="suggestion-pill">3. Infer DB name length with IF(...)</span>
+                <span className="suggestion-pill">3. Infer the Sakila database name with IF(...)</span>
               </div>
             </div>
           )}

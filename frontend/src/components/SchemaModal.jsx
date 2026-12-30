@@ -1,15 +1,13 @@
 import React, { useState, useEffect } from 'react'
-import { fetchSchema, resetDatabase } from '../api'
+import { fetchSchema } from '../api'
 
 /**
  * Schema Modal & Database Explorer.
- * Allows students to view live table schemas and reset seed records.
+ * Allows students to inspect the live Sakila table schema and row counts.
  */
-export default function SchemaModal({ isOpen, onClose, onResetComplete }) {
+export default function SchemaModal({ isOpen, onClose }) {
   const [schemaData, setSchemaData] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [resetting, setResetting] = useState(false)
-  const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
 
   useEffect(() => {
@@ -35,29 +33,6 @@ export default function SchemaModal({ isOpen, onClose, onResetComplete }) {
     }
   }
 
-  async function handleReset() {
-    if (!window.confirm('Reset database to default schema and seed data? Any extra modifications will be restored.')) {
-      return
-    }
-    setResetting(true)
-    setMessage(null)
-    setError(null)
-    try {
-      const res = await resetDatabase()
-      if (res.status === 'ok') {
-        setMessage('Database tables and seed records successfully restored!')
-        await loadSchema()
-        if (onResetComplete) onResetComplete()
-      } else {
-        setError(res.error || 'Database reset failed')
-      }
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setResetting(false)
-    }
-  }
-
   if (!isOpen) return null
 
   return (
@@ -71,20 +46,18 @@ export default function SchemaModal({ isOpen, onClose, onResetComplete }) {
               <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
             </svg>
             <div>
-              <h3>Lab Database Explorer</h3>
-              <p className="modal-subtitle">Inspect table structures and available targets</p>
+              <h3>Sakila Database Explorer</h3>
+              <p className="modal-subtitle">
+                {schemaData
+                  ? `${schemaData.reduce((total, table) => total + Number(table.row_count || 0), 0).toLocaleString()} records across ${schemaData.length} base tables`
+                  : 'Inspect official Sakila table structures and live row counts'}
+              </p>
             </div>
           </div>
           <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close modal">
             ✕
           </button>
         </div>
-
-        {message && (
-          <div className="modal-alert alert-success">
-            <span>✓</span> {message}
-          </div>
-        )}
 
         {error && (
           <div className="modal-alert alert-error">
@@ -98,11 +71,12 @@ export default function SchemaModal({ isOpen, onClose, onResetComplete }) {
           {!loading && schemaData && (
             <div className="tables-grid">
               {schemaData.map((table) => {
-                const isSecretTable = table.name === 'admin_secrets'
+                // Tables directly queried by the active SQLi challenges
+                const isTargetTable = ['film', 'customer'].includes(table.name)
                 return (
                   <div
                     key={table.name}
-                    className={`table-schema-card ${isSecretTable ? 'card-secret-table' : ''}`}
+                    className={`table-schema-card ${isTargetTable ? 'card-secret-table' : ''}`}
                   >
                     <div className="table-card-top">
                       <div className="table-name-group">
@@ -110,7 +84,7 @@ export default function SchemaModal({ isOpen, onClose, onResetComplete }) {
                         <h4>{table.name}</h4>
                       </div>
                       <div className="table-meta-badges">
-                        {isSecretTable && <span className="badge-target">CTF Target</span>}
+                        {isTargetTable && <span className="badge-target">Lab Target</span>}
                         <span className="badge-rows">{table.row_count} rows</span>
                       </div>
                     </div>
@@ -137,10 +111,10 @@ export default function SchemaModal({ isOpen, onClose, onResetComplete }) {
           <button
             type="button"
             className="btn-reset-db"
-            onClick={handleReset}
-            disabled={resetting}
+            onClick={loadSchema}
+            disabled={loading}
           >
-            {resetting ? 'Resetting Database...' : '↺ Reset Database to Seeds'}
+            {loading ? 'Refreshing...' : '↻ Refresh Schema'}
           </button>
           <button type="button" className="btn-close-modal" onClick={onClose}>
             Close

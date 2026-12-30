@@ -10,10 +10,10 @@ import { CHALLENGE_DETAILS } from '../data/challengeData'
 
 export default function UnionBased({ mode, setMode }) {
   const challenge = CHALLENGE_DETAILS['union-based']
-  const [search, setSearch] = useState('bottle')
+  const [search, setSearch] = useState('ACADEMY')
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [lastSubmittedPayload, setLastSubmittedPayload] = useState('bottle')
+  const [lastSubmittedPayload, setLastSubmittedPayload] = useState('ACADEMY')
 
   async function handleSubmit(e, overrideSearch) {
     if (e) e.preventDefault()
@@ -26,7 +26,7 @@ export default function UnionBased({ mode, setMode }) {
     } catch (err) {
       setResult({
         mode,
-        query: `SELECT id, name, price FROM products WHERE name LIKE '%${queryToRun}%'`,
+        query: `SELECT film_id, title, rental_rate FROM film WHERE title LIKE '%${queryToRun}%'`,
         error: err.message,
         success: false
       })
@@ -78,13 +78,13 @@ export default function UnionBased({ mode, setMode }) {
               <span className="terminal-dot red"></span>
               <span className="terminal-dot yellow"></span>
               <span className="terminal-dot green"></span>
-              <span className="app-card-title">Storefront Search &bull; Product Catalog</span>
+              <span className="app-card-title">Sakila Catalogue &bull; Film Search</span>
             </div>
 
             <form onSubmit={(e) => handleSubmit(e)} className="target-form">
               <div className="form-group">
                 <label htmlFor="searchInput" className="form-label">
-                  Product Name Search (<code>name LIKE '%...%'</code>)
+                  Film Title Search (<code>title LIKE '%...%'</code>)
                 </label>
                 <div className="input-with-actions">
                   <input
@@ -92,7 +92,7 @@ export default function UnionBased({ mode, setMode }) {
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search term or UNION injection..."
+                    placeholder="Film title or UNION payload..."
                     className="form-input code-font"
                   />
                   {search && (
@@ -125,7 +125,7 @@ export default function UnionBased({ mode, setMode }) {
                     </>
                   ) : (
                     <>
-                      <span>Search Catalog</span>
+                      <span>Search Films</span>
                       <span className="btn-arrow">→</span>
                     </>
                   )}
@@ -133,15 +133,15 @@ export default function UnionBased({ mode, setMode }) {
 
                 <div className="quick-fill-chips">
                   <span className="quick-fill-label">Quick test:</span>
-                  <button type="button" onClick={() => { setSearch('bottle'); handleSubmit(null, 'bottle'); }}>
-                    'bottle'
+                  <button type="button" onClick={() => { setSearch('ACADEMY'); handleSubmit(null, 'ACADEMY'); }}>
+                    ACADEMY
                   </button>
                   <button type="button" onClick={() => {
-                    const pl = "' UNION SELECT id, secret_name, secret_value FROM admin_secrets-- -"
+                    const pl = "' UNION SELECT customer_id, CONCAT(first_name, ' ', last_name), email FROM customer-- -"
                     setSearch(pl)
                     handleSubmit(null, pl)
                   }}>
-                    Dump Secrets
+                    Extract Customers
                   </button>
                 </div>
               </div>
@@ -172,7 +172,7 @@ export default function UnionBased({ mode, setMode }) {
               <ResultsTable
                 columns={result.columns}
                 rows={result.rows}
-                title="Search Query Results"
+                title="Sakila Query Results"
               />
             </div>
           ) : (
@@ -180,14 +180,14 @@ export default function UnionBased({ mode, setMode }) {
               <div className="empty-state-icon">🔍</div>
               <h3>Search Awaiting Execution</h3>
               <p>
-                Search for products or select an attack scenario from the
+                Search Sakila films or select an attack scenario from the
                 <strong> Interactive Injection Playbook</strong> to test column counting,
-                schema extraction, and confidential CTF flag retrieval.
+                schema extraction, and customer-record extraction from Sakila tables.
               </p>
               <div className="empty-state-suggestions">
-                <span className="suggestion-pill">1. Search standard "bottle"</span>
+                <span className="suggestion-pill">1. Search standard "ACADEMY"</span>
                 <span className="suggestion-pill">2. Determine columns with "ORDER BY 3-- -"</span>
-                <span className="suggestion-pill">3. Exfiltrate admin_secrets table</span>
+                <span className="suggestion-pill">3. Extract customer records with UNION</span>
               </div>
             </div>
           )}

@@ -9,28 +9,28 @@ import { CHALLENGE_DETAILS } from '../data/challengeData'
 
 export default function BlindBoolean({ mode, setMode }) {
   const challenge = CHALLENGE_DETAILS['blind-boolean']
-  const [username, setUsername] = useState('admin')
-  const [password, setPassword] = useState('wrongpassword')
+  const [email, setEmail] = useState('MARY.SMITH@sakilacustomer.org')
+  const [lastName, setLastName] = useState('SMITH')
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [lastSubmittedUsername, setLastSubmittedUsername] = useState('admin')
+  const [lastSubmittedPayload, setLastSubmittedPayload] = useState('MARY.SMITH@sakilacustomer.org / SMITH')
 
-  async function handleSubmit(e, overrideU, overrideP) {
+  async function handleSubmit(e, overrideEmail, overrideLastName) {
     if (e) e.preventDefault()
-    const uToRun = overrideU !== undefined ? overrideU : username
-    const pToRun = overrideP !== undefined ? overrideP : password
+    const emailToRun = overrideEmail !== undefined ? overrideEmail : email
+    const lastNameToRun = overrideLastName !== undefined ? overrideLastName : lastName
     setLoading(true)
-    setLastSubmittedUsername(uToRun)
+    setLastSubmittedPayload(`${emailToRun} / ${lastNameToRun}`)
     try {
-      const data = await runBlindBoolean(mode, uToRun, pToRun)
+      const data = await runBlindBoolean(mode, emailToRun, lastNameToRun)
       setResult(data)
     } catch (err) {
       setResult({
         mode,
-        query: `SELECT id FROM users WHERE username='${uToRun}' AND password='${pToRun}'`,
+        query: `SELECT customer_id FROM customer WHERE email='${emailToRun}' AND last_name='${lastNameToRun}'`,
         error: err.message,
         success: false,
-        message: 'Login failed'
+        message: 'No matching customer'
       })
     } finally {
       setLoading(false)
@@ -38,10 +38,10 @@ export default function BlindBoolean({ mode, setMode }) {
   }
 
   function handleSelectExample(payload) {
-    if (payload.username !== undefined && payload.password !== undefined) {
-      setUsername(payload.username)
-      setPassword(payload.password)
-      handleSubmit(null, payload.username, payload.password)
+    if (payload.email !== undefined && payload.lastName !== undefined) {
+      setEmail(payload.email)
+      setLastName(payload.lastName)
+      handleSubmit(null, payload.email, payload.lastName)
     }
   }
 
@@ -75,46 +75,46 @@ export default function BlindBoolean({ mode, setMode }) {
             onModeChange={() => setResult(null)}
           />
 
-          {/* Login Form Interface */}
+          {/* Customer Record Verification Interface */}
           <div className="simulated-app-card">
             <div className="app-card-header">
               <span className="terminal-dot red"></span>
               <span className="terminal-dot yellow"></span>
               <span className="terminal-dot green"></span>
-              <span className="app-card-title">Authentication Portal &bull; Login Service</span>
+              <span className="app-card-title">Sakila Customer Verification</span>
             </div>
 
             <form onSubmit={(e) => handleSubmit(e)} className="target-form">
               <div className="form-group">
-                <label htmlFor="usernameInput" className="form-label">
-                  Username (<code>username</code>)
+                <label htmlFor="emailInput" className="form-label">
+                  Customer Email (<code>customer.email</code>)
                 </label>
                 <input
-                  id="usernameInput"
+                  id="emailInput"
                   type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Username or injection..."
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Customer email or SQL payload..."
                   className="form-input code-font"
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="passwordInput" className="form-label">
-                  Password (<code>password</code>)
+                <label htmlFor="lastNameInput" className="form-label">
+                  Last Name (<code>customer.last_name</code>)
                 </label>
                 <input
-                  id="passwordInput"
+                  id="lastNameInput"
                   type="text"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password or injection..."
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  placeholder="Surname or SQL payload..."
                   className="form-input code-font"
                 />
                 <span className="field-hint">
                   {mode === 'vulnerable'
-                    ? "Both fields interpolate into: SELECT id FROM users WHERE username='...' AND password='...'"
-                    : 'Parameterized: safe placeholders %s for both credentials.'}
+                    ? "Both fields are interpolated into: SELECT customer_id FROM customer WHERE email='...' AND last_name='...'"
+                    : 'Parameterized: safe placeholders %s for email and last name.'}
                 </span>
               </div>
 
@@ -126,11 +126,11 @@ export default function BlindBoolean({ mode, setMode }) {
                 >
                   {loading ? (
                     <>
-                      <span className="spinner"></span> Authenticating...
+                      <span className="spinner"></span> Checking Customer...
                     </>
                   ) : (
                     <>
-                      <span>Submit Login</span>
+                      <span>Verify Customer</span>
                       <span className="btn-arrow">→</span>
                     </>
                   )}
@@ -139,16 +139,16 @@ export default function BlindBoolean({ mode, setMode }) {
                 <div className="quick-fill-chips">
                   <span className="quick-fill-label">Quick test:</span>
                   <button type="button" onClick={() => {
-                    setUsername("admin'-- -")
-                    setPassword('anything')
-                    handleSubmit(null, "admin'-- -", 'anything')
+                    setEmail("' OR '1'='1-- -")
+                    setLastName('x')
+                    handleSubmit(null, "' OR '1'='1-- -", 'x')
                   }}>
-                    admin'-- -
+                    ' OR '1'='1-- -
                   </button>
                   <button type="button" onClick={() => {
-                    setUsername('admin')
-                    setPassword("' OR '1'='1")
-                    handleSubmit(null, 'admin', "' OR '1'='1")
+                    setEmail('not-a-customer@example.test')
+                    setLastName("' OR '1'='1")
+                    handleSubmit(null, 'not-a-customer@example.test', "' OR '1'='1")
                   }}>
                     ' OR '1'='1
                   </button>
@@ -162,7 +162,7 @@ export default function BlindBoolean({ mode, setMode }) {
           <ExamplesPanel
             examples={challenge.examples}
             onSelectExample={handleSelectExample}
-            currentPayload={`${username} / ${password}`}
+            currentPayload={`${email} / ${lastName}`}
           />
         </div>
 
@@ -173,7 +173,7 @@ export default function BlindBoolean({ mode, setMode }) {
               <HitsDisplay
                 result={result}
                 mode={mode}
-                payloadText={lastSubmittedUsername}
+                payloadText={lastSubmittedPayload}
                 challengeType="blind-boolean"
                 baseTemplate={challenge.baseQueryTemplate}
               />
@@ -181,16 +181,15 @@ export default function BlindBoolean({ mode, setMode }) {
           ) : (
             <div className="empty-state-card">
               <div className="empty-state-icon">🔐</div>
-              <h3>Authentication Check Awaiting Input</h3>
+              <h3>Customer Verification Awaiting Input</h3>
               <p>
-                Attempt authentication above or select a scenario from the
-                <strong> Interactive Injection Playbook</strong> to test password bypass,
-                commenting-out clauses, and character-by-character substring inference.
+                Verify a customer record above or select a scenario from the
+                <strong> Interactive Injection Playbook</strong> to test boolean conditions, inline comments, and character-by-character inference from Sakila customer data.
               </p>
               <div className="empty-state-suggestions">
-                <span className="suggestion-pill">1. Test legitimate "admin / S3cretAdm1n!"</span>
-                <span className="suggestion-pill">2. Bypass password with "' OR '1'='1"</span>
-                <span className="suggestion-pill">3. Probe password length with boolean query</span>
+                <span className="suggestion-pill">1. Test a known Sakila customer</span>
+                <span className="suggestion-pill">2. Try a boolean tautology</span>
+                <span className="suggestion-pill">3. Infer customer data with SUBSTRING</span>
               </div>
             </div>
           )}

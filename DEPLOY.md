@@ -1,101 +1,43 @@
-# Deploying SQLi-Labs to Railway
+# Deployment Notes — Sakila Edition
 
-This repo now works both locally (Docker Compose) and on Railway, using
-the same Dockerfiles. The backend and frontend listen on whatever `$PORT`
-the platform assigns at runtime instead of a hardcoded port, which is
-what makes cloud deployment possible without touching the code.
+## Database initialization requirement
 
-## 0. Push to GitHub first
+The backend now requires the official Sakila schema and data in a MySQL database named `sakila`. The Docker Compose setup includes a `sakila-init` one-shot service that downloads the official MySQL Sakila archive, imports the schema/data, and appends 8,000 related rental/payment transactions to the existing Sakila tables. It verifies that the total count across all Sakila base tables is at least 50,000 before the backend starts.
 
-From inside the unzipped `sqli-labs` folder (PowerShell or Git Bash):
+The initializer needs outbound internet access to `downloads.mysql.com` on the first deployment. For restricted environments, download the official archive separately and make it available to the initializer by setting `SAKILA_ARCHIVE_URL` to an accessible archive URL.
 
-```bash
-git init
-git add .
-git commit -m "Initial SQLi-Labs implementation"
+## Environment variables
+
+```env
+DB_HOST=<mysql-host>
+DB_PORT=3306
+DB_USER=<database-user>
+DB_PASSWORD=<database-password>
+DB_NAME=sakila
+SAKILA_EXTRA_TRANSACTIONS=8000
+SAKILA_ARCHIVE_URL=https://downloads.mysql.com/docs/sakila-db.zip
 ```
 
-Then create a new empty repo on github.com (no README/gitignore — you
-already have those), and:
+The database account must be allowed to create tables, views, triggers, and stored procedures because the official Sakila schema includes these objects.
 
-```bash
-git remote add origin https://github.com/<your-username>/sqli-labs.git
-git branch -M main
-git push -u origin main
-```
+## Startup ordering
 
-If `git` isn't recognized, install it from git-scm.com first.
+Run the initializer as a one-shot deployment job before starting the Flask API. The API must not receive traffic until the initializer exits successfully. In Docker Compose this is enforced through `depends_on: condition: service_completed_successfully`.
 
-## 1. Create the Railway project
+If deploying services separately (for example on Railway), create the MySQL service first, run `python init_sakila.py` as a one-time job with the database environment variables, then deploy the backend and frontend. Do not start the API before Sakila initialization completes.
 
-1. Go to railway.app, sign in, **New Project → Deploy from GitHub repo**,
-   pick `sqli-labs`.
-2. Railway will try to auto-detect a service from the repo root — **delete
-   that first guess**, you'll add three services manually (below), because
-   this repo has three separate apps (db, backend, frontend) in one repo.
+## Data persistence and re-runs
 
-## 2. Add MySQL
+The initializer detects an existing Sakila schema and does not re-import the sample dataset. It also checks how many generated rentals already exist before adding the remainder, preventing duplicate expansion on ordinary restarts. Preserve the MySQL volume between deployments.
 
-**New → Database → Add MySQL.** Railway provisions it and exposes
-connection variables automatically (`MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`,
-`MYSQLPASSWORD`, `MYSQLDATABASE`).
+To intentionally rebuild a local database from scratch, delete the local Docker volume and rerun the initializer. This is destructive and removes local data changes.
 
-Load the schema/seed once it's up — easiest way is Railway's built-in
-MySQL query console (click the MySQL service → **Data** tab), paste the
-contents of `backend/db/schema.sql`, run it, then paste
-`backend/db/seed.sql`, run it.
+## Health checks
 
-## 3. Add the backend service
+- `GET /api/health` reports database connectivity, MySQL version, database name, base-table count, and the exact total row count.
+- `GET /api/schema` returns Sakila base tables, columns, and exact per-table row counts.
 
-**New → GitHub Repo → same repo again.** In the new service's
-**Settings**:
-- **Root Directory**: `backend`
-- Railway will detect the `Dockerfile` automatically.
+## Official reference
 
-In **Variables**, add (click "Add Reference" to pull from the MySQL
-service instead of retyping values):
-```
-DB_HOST=${{MySQL.MYSQLHOST}}
-DB_PORT=${{MySQL.MYSQLPORT}}
-DB_USER=${{MySQL.MYSQLUSER}}
-DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
-DB_NAME=${{MySQL.MYSQLDATABASE}}
-```
-
-Under **Settings → Networking**, click **Generate Domain** to get a public
-URL, e.g. `sqlilabs-backend-production.up.railway.app`. Copy it — you need
-it in the next step.
-
-## 4. Add the frontend service
-
-**New → GitHub Repo → same repo again.**
-- **Root Directory**: `frontend`
-- **Variables**: add a build-time variable
-  ```
-  VITE_API_URL=https://sqlilabs-backend-production.up.railway.app
-  ```
-  (the backend URL from step 3, with `https://`)
-- **Settings → Networking → Generate Domain**.
-
-Redeploy the frontend after adding the variable (Railway usually does this
-automatically on variable change; if not, trigger a manual redeploy) so
-Vite bakes the correct API URL into the build.
-
-## 5. Verify
-
-- Backend health check: `https://<backend-domain>/api/health` → `{"status":"ok"}`
-- Frontend: open `https://<frontend-domain>` and run through one challenge.
-
-## Notes / gotchas
-
-- **CORS**: `backend/app.py` currently allows all origins (`CORS(app)`),
-  which is fine for a lab demo but worth tightening to your frontend's
-  exact domain before sharing the link widely.
-- **Order matters**: deploy the backend and generate its domain *before*
-  building the frontend, since the frontend needs that URL baked in at
-  build time (Vite env vars are compile-time, not runtime).
-- **Render** works the same way in principle (GitHub repo → Dockerfile
-  service, both respecting `$PORT`), but Render has no native MySQL
-  add-on — you'd need an external MySQL host (e.g. PlanetScale, Railway's
-  MySQL used cross-platform, or Render's own Postgres with the schema
-  ported). Railway is the more direct path for this project as-is.
+- [MySQL Sakila installation documentation](https://dev.mysql.com/doc/sakila/en/sakila-installation.html)
+- [Official Sakila archive](https://downloads.mysql.com/docs/sakila-db.zip)

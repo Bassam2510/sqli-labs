@@ -15,20 +15,20 @@ async function postChallenge(path, body) {
   return data
 }
 
-export function runErrorBased(mode, productId) {
-  return postChallenge('error-based', { mode, product_id: productId })
+export function runErrorBased(mode, filmId) {
+  return postChallenge('error-based', { mode, film_id: filmId })
 }
 
 export function runUnionBased(mode, search) {
   return postChallenge('union-based', { mode, search })
 }
 
-export function runBlindBoolean(mode, username, password) {
-  return postChallenge('blind-boolean', { mode, username, password })
+export function runBlindBoolean(mode, email, lastName) {
+  return postChallenge('blind-boolean', { mode, email, last_name: lastName })
 }
 
-export function runBlindTime(mode, username) {
-  return postChallenge('blind-time', { mode, username })
+export function runBlindTime(mode, email) {
+  return postChallenge('blind-time', { mode, email })
 }
 
 export async function fetchChallenges() {
@@ -46,10 +46,3 @@ export async function fetchSchema() {
   return res.json()
 }
 
-export async function resetDatabase() {
-  const res = await fetch(`${API_BASE}/api/reset-db`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  })
-  return res.json()
-}
