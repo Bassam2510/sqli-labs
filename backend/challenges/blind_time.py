@@ -1,8 +1,10 @@
 """
-Challenge 4: Blind Time-Based SQL Injection.
+Challenge 4: Blind Time-Based SQL Injection (Sakila `customer` table).
 
-Scenario: a "check username availability" lookup against `users`. The response
-body is identical regardless of input; the only signal is response latency.
+Scenario: a customer lookup by email:
+  SELECT customer_id FROM customer WHERE email='<email>'
+The response body is identical regardless of input; the only signal is
+response latency (e.g. via SLEEP()-style payloads).
 """
 from flask import Blueprint, request
 import mysql.connector
@@ -15,17 +17,17 @@ bp = Blueprint("blind_time", __name__, url_prefix="/api/challenge/blind-time")
 
 
 @bp.route("", methods=["POST"])
-@require_json_fields("mode", "username")
+@require_json_fields("mode", "email")
 def blind_time():
     data = request.get_json()
     mode = data["mode"]
-    username = str(data["username"])
+    email = str(data["email"])
 
     conn = get_conn()
     cursor = conn.cursor()
     try:
         if mode == "vulnerable":
-            query = f"SELECT id FROM users WHERE username='{username}'"
+            query = f"SELECT customer_id FROM customer WHERE email='{email}'"
             query_shown = query
             try:
                 _rows, _columns, elapsed, _truncated = timed_execute(cursor, query)
@@ -44,11 +46,11 @@ def blind_time():
                     message="Request processed"
                 )
         else:
-            query = "SELECT id FROM users WHERE username=%s"
-            query_shown = f"{query}   -- params: ({username!r},)"
+            query = "SELECT customer_id FROM customer WHERE email=%s"
+            query_shown = f"{query}   -- params: ({email!r},)"
             try:
                 _rows, _columns, elapsed, _truncated = timed_execute(
-                    cursor, query, (username,)
+                    cursor, query, (email,)
                 )
                 return challenge_response(
                     query_shown, mode, success=None, elapsed_ms=elapsed,
