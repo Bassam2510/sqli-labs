@@ -15,4 +15,13 @@ echo "MySQL is up - starting backend"
 # $PORT is the port the platform expects THIS service to listen on (Railway
 # and Render both inject it at runtime). Defaults to 5000 for local Docker
 # Compose, where docker-compose.yml maps host 5000 -> container 5000.
-exec gunicorn --bind "0.0.0.0:${PORT:-5000}" --workers 2 app:app
+#
+# --timeout 10: any gunicorn worker wedged for >10s is killed and recycled,
+#   as a backstop to the server-side MAX_EXECUTION_TIME=5000 cap.
+# --graceful-timeout 5: how long to wait after SIGTERM before SIGKILL.
+exec gunicorn \
+  --bind "0.0.0.0:${PORT:-5000}" \
+  --workers 2 \
+  --timeout 10 \
+  --graceful-timeout 5 \
+  app:app
