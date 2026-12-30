@@ -1,12 +1,9 @@
 """
 Challenge 3: Blind Boolean-Based SQL Injection.
 
-Scenario: a login check. The application deliberately reveals nothing but a
-true/false "login succeeded" signal and masks raw DB errors -- students must
-infer database contents purely from that boolean (e.g. ' OR 1=1-- payloads).
-The Live Query Visualizer still shows the constructed query as a teaching
-aid; that visibility is a platform feature, not something the target app
-itself leaks to an attacker.
+Scenario: a login check against `users`. The application deliberately reveals
+nothing but a true/false "login succeeded" signal and masks raw DB errors --
+students must infer database contents purely from that boolean.
 """
 from flask import Blueprint, request
 import mysql.connector
@@ -46,7 +43,6 @@ def blind_boolean():
                     message="Login failed"
                 )
             except mysql.connector.Error:
-                # Masked on purpose -- a truly blind challenge doesn't leak DB errors.
                 return challenge_response(
                     query_shown, mode, success=False,
                     message="Login failed"
